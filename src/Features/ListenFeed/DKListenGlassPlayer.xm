@@ -9,7 +9,6 @@ static NSHashTable<AWEListenFeedPlayerElement *> *gDKListenPlayers;
 static NSHashTable<AWEListenFeedExtendCoverCollectionViewCell *> *gDKListenCoverCells;
 
 // 面板与封面同心，四边外扩固定量。
-API_AVAILABLE(ios(26.0))
 static void DKListenPanelPin(DKChatGlassStore *store, UIImageView *cover) {
     if (!cover.superview) return;
     [store pinGlassFor:cover in:cover.superview shape:DKChatGlassShapeRounded
@@ -36,7 +35,7 @@ static UIView *DKListenFilterDimView(UIView *root) {
 }
 
 static void DKListenPlayerSync(AWEListenFeedPlayerElement *player) {
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         if (!DKListenGlassOn()) {
             [DKChatGlassStore removeStoreForOwner:player];
             return;
@@ -52,7 +51,7 @@ static void DKListenPlayerSync(AWEListenFeedPlayerElement *player) {
 }
 
 static void DKListenCoverCellSync(AWEListenFeedExtendCoverCollectionViewCell *cell) {
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         BOOL on = DKListenGlassOn();
         // 封面容器原生按自身边界裁剪，面板外扩需要打开。
         DKListenGlassSetUnclipped(cell.containerView, on);
@@ -109,5 +108,5 @@ void DKListenPlayerGlassRefresh(void) {
 %ctor {
     gDKListenPlayers = [NSHashTable weakObjectsHashTable];
     gDKListenCoverCells = [NSHashTable weakObjectsHashTable];
-    if (DKGlassOSAvailable()) %init(DKListenGlassPlayerHooks);
+    if (DKGlassEnhancedAvailable()) %init(DKListenGlassPlayerHooks);
 }

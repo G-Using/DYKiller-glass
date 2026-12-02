@@ -1,6 +1,7 @@
 // DKTipsGlass.xm — 收藏成功与取消收藏提示共用的玻璃底板，保留原生内容、按钮和展示时序。
 #import "DouyinHeaders.h"
 #import "DKGlassFlexView.h"
+#import "DKGlassCompat.h"
 #import "DKGlassGuard.h"
 #import "DKKeys.h"
 #import "DKSettings.h"
@@ -27,7 +28,7 @@ static NSHashTable<UIView *> *gDKTipsGlassHosts;
 static NSHashTable<UIWindowScene *> *gDKTipsGlassScenes;
 
 static BOOL DKTipsGlassEnabled(void) {
-    return DKGlassOSAvailable() && DKPrefBool(DKKeyTipsGlass);
+    return DKGlassEnhancedAvailable() && DKPrefBool(DKKeyTipsGlass);
 }
 
 // 各提示只登记业务身份与底板，材质及恢复由同一条路径处理。
@@ -65,7 +66,7 @@ static void DKTipsGlassRestore(UIView *host) {
 
 static void DKTipsGlassRefresh(void);
 
-static void DKTipsGlassSync(UIView *host) API_AVAILABLE(ios(26.0)) {
+static void DKTipsGlassSync(UIView *host) {
     if (!host) return;
     UIView *plate = DKTipsGlassPlate(host);
     if (plate) [gDKTipsGlassHosts addObject:host];
@@ -124,21 +125,11 @@ static void DKTipsGlassSync(UIView *host) API_AVAILABLE(ios(26.0)) {
     if (plate.subviews.firstObject != state.glass) [plate insertSubview:state.glass atIndex:0];
     if (!CGRectEqualToRect(state.glass.frame, plate.bounds)) state.glass.frame = plate.bounds;
     CGFloat radius = plate.layer.cornerRadius;
-    if (fresh || state.radius != radius) {
-        state.radius = radius;
-        state.glass.cornerConfiguration = [UICornerConfiguration configurationWithUniformRadius:
-            [UICornerRadius fixedRadius:radius]];
-    }
-    if (fresh || state.clear != clear || state.style != style) {
-        state.clear = clear;
-        state.style = style;
-        state.glass.overrideUserInterfaceStyle = clear ? UIUserInterfaceStyleUnspecified : style;
-        UIGlassEffect *effect = [UIGlassEffect effectWithStyle:
-            clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
-        if (clear) effect.tintColor = DKGlassTintForStyle(style);
-        effect.interactive = YES;
-        state.glass.effect = effect;
-    }
+    state.clear = clear;
+    state.style = style;
+    state.glass.overrideUserInterfaceStyle = clear ? UIUserInterfaceStyleUnspecified : style;
+    // 材质 + 圆角 + 伪液态装饰统一走兼容层，内部按参数去重，逐帧调用不重建模糊。
+    DKGlassApply(state.glass, clear, style, YES, clear ? DKGlassTintForStyle(style) : nil, radius, NO);
     DKGlassApplyInkText(plate, clear, style);
     [CATransaction commit];
 }
@@ -148,9 +139,7 @@ static void DKTipsGlassRefresh(void) {
         dispatch_async(dispatch_get_main_queue(), ^{ DKTipsGlassRefresh(); });
         return;
     }
-    if (@available(iOS 26.0, *)) {
-        for (UIView *host in gDKTipsGlassHosts.allObjects) DKTipsGlassSync(host);
-    }
+    for (UIView *host in gDKTipsGlassHosts.allObjects) DKTipsGlassSync(host);
 }
 
 %group DKTipsGlassHooks
@@ -158,11 +147,11 @@ static void DKTipsGlassRefresh(void) {
 %hook AFDSnackBar
 - (void)showWithBodyView:(UIView *)bodyView {
     %orig;
-    if (@available(iOS 26.0, *)) DKTipsGlassSync(self);
+    DKTipsGlassSync(self);
 }
 - (void)layoutSubviews {
     %orig;
-    if (@available(iOS 26.0, *)) DKTipsGlassSync(self);
+    DKTipsGlassSync(self);
 }
 %end
 
@@ -171,7 +160,7 @@ static void DKTipsGlassRefresh(void) {
     %orig;
     UIView *host = self.superview;
     if ([host isKindOfClass:NSClassFromString(@"AFDSnackBar")]) {
-        if (@available(iOS 26.0, *)) DKTipsGlassSync(host);
+        DKTipsGlassSync(host);
     }
 }
 %end
@@ -179,11 +168,11 @@ static void DKTipsGlassRefresh(void) {
 %hook AWEPlayInteractionSnackBar
 - (void)showOnView:(UIView *)view bottomOffset:(double)offset {
     %orig;
-    if (@available(iOS 26.0, *)) DKTipsGlassSync(self);
+    DKTipsGlassSync(self);
 }
 - (void)layoutSubviews {
     %orig;
-    if (@available(iOS 26.0, *)) DKTipsGlassSync(self);
+    DKTipsGlassSync(self);
 }
 %end
 
@@ -198,7 +187,7 @@ static void DKTipsGlassRefresh(void) {
         return DKSettingsWithInfo(item,
             @"收藏成功与取消收藏提示的材质：关闭时保持抖音原生样式；模糊玻璃使用系统 Regular；清透玻璃显示更多背后画面细节。保留提示中的原生操作按钮。");
     });
-    if (DKGlassOSAvailable()) {
+    if (DKGlassEnhancedAvailable()) {
         %init(DKTipsGlassHooks);
     }
 }

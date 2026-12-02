@@ -66,7 +66,7 @@ static UIColor *DKChatEmojiSelectedTint(UIUserInterfaceStyle style) {
 }
 
 static void DKChatEmojiTabSync(UICollectionViewCell *cell) {
-    if (@available(iOS 26.0, *)) {
+    {
         UIViewController *input = DKChatEmojiInput(cell, gDKChatEmojiTabs);
         if (!input) {
             [DKChatGlassStore removeStoreForOwner:cell];
@@ -106,7 +106,7 @@ static CGFloat DKChatEmojiButtonDiameter(UIView *box, UIView *entry) {
 }
 
 static void DKChatEmojiSearchSync(UIView *box) {
-    if (@available(iOS 26.0, *)) {
+    {
         UIViewController *input = DKChatEmojiInput(box, gDKChatEmojiBoxes);
         NSArray<UIView *> *entries = DKChatEmojiEntries(box);
         DKChatEmojiAlignmentSync(box, entries);
@@ -194,7 +194,7 @@ void DKChatEmojiTabGlassRefresh(void) {
     gDKChatEmojiTabs = [NSHashTable weakObjectsHashTable];
     gDKChatEmojiBoxes = [NSHashTable weakObjectsHashTable];
     gDKChatEmojiAligners = [NSMapTable weakToWeakObjectsMapTable];
-    if (DKGlassOSAvailable()) {
+    if (DKGlassEnhancedAvailable()) {
         %init(DKChatEmojiTabGlassHooks);
     }
 }

@@ -13,7 +13,7 @@ static const CGFloat kDKListenPopupEdge = 8.0;
 
 - (void)layoutSubviews {
     %orig;
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         if (!DKListenGlassOn()) return;
         UIView *content = self.contentView;
         if (!content) return;
@@ -41,5 +41,5 @@ static const CGFloat kDKListenPopupEdge = 8.0;
 %end
 
 %ctor {
-    if (DKGlassOSAvailable()) %init(DKListenGlassPopupHooks);
+    if (DKGlassEnhancedAvailable()) %init(DKListenGlassPopupHooks);
 }

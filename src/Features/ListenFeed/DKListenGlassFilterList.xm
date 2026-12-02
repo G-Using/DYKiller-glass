@@ -71,5 +71,5 @@ void DKListenFilterListGlassRefresh(void) {
 
 %ctor {
     gDKListenFilterLists = [NSHashTable weakObjectsHashTable];
-    if (DKGlassOSAvailable()) %init(DKListenGlassFilterListHooks);
+    if (DKGlassEnhancedAvailable()) %init(DKListenGlassFilterListHooks);
 }

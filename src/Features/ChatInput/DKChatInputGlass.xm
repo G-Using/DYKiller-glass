@@ -26,7 +26,7 @@ static BOOL DKChatShown(UIView *view, UIView *root) {
 }
 
 // 深浅色切换时整体刷新；每个场景只登记一次。
-static void DKChatObserveScene(UIWindowScene *scene) API_AVAILABLE(ios(26.0)) {
+static void DKChatObserveScene(UIWindowScene *scene) {
     if (!scene || [gDKChatGlassScenes containsObject:scene]) return;
     [gDKChatGlassScenes addObject:scene];
     [scene registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
@@ -38,7 +38,7 @@ static void DKChatObserveScene(UIWindowScene *scene) API_AVAILABLE(ios(26.0)) {
 #pragma mark - 原生底色
 
 // 聊天页在输入行下方挂着一层 AWEUIDynamicBlurEffect（面板 / 键盘底板），开启时清掉 effect，关闭时原样放回。
-static void DKChatClearNativeBlur(DKChatGlassStore *store, UIViewController *input) API_AVAILABLE(ios(26.0)) {
+static void DKChatClearNativeBlur(DKChatGlassStore *store, UIViewController *input) {
     for (UIView *sibling in input.view.superview.subviews) {
         if (![sibling isKindOfClass:UIVisualEffectView.class]) continue;
         UIVisualEffect *effect = ((UIVisualEffectView *)sibling).effect;
@@ -48,7 +48,7 @@ static void DKChatClearNativeBlur(DKChatGlassStore *store, UIViewController *inp
 }
 
 // 加号宫格格子的方块底：底色、容器与模糊层（模糊层在配置之后才由 addBlurView 建出）。
-static void DKChatClearPanelCell(DKChatGlassStore *store, UIView *cell) API_AVAILABLE(ios(26.0)) {
+static void DKChatClearPanelCell(DKChatGlassStore *store, UIView *cell) {
     for (NSString *name in @[ @"_backgroundColorView", @"_backgroundContainer", @"_blurView" ]) {
         [store clearBackingOfView:DKChatInputObjectIvar(cell, name.UTF8String)];
     }
@@ -56,7 +56,7 @@ static void DKChatClearPanelCell(DKChatGlassStore *store, UIView *cell) API_AVAI
 
 // 面板满宽底色与加号宫格的方块底。
 static void DKChatClearPanel(DKChatGlassStore *store, UIView *view, CGFloat width, NSUInteger depth)
-    API_AVAILABLE(ios(26.0)) {
+    {
     if (!view || depth > 8 || [view isKindOfClass:DKGlassFlexView.class]
         || [view isKindOfClass:UIImageView.class] || [view isKindOfClass:UILabel.class]
         || [view isKindOfClass:UIControl.class]) return;
@@ -68,7 +68,7 @@ static void DKChatClearPanel(DKChatGlassStore *store, UIView *view, CGFloat widt
 
 // 宫格格子配置、建模糊层或进入窗口时只清这一格；面板没在接管时不动。
 static void DKChatPanelCellSync(UIView *cell) {
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         id layout = DKChatInputLayoutForView(cell);
         DKChatGlassStore *store = [DKChatGlassStore storeForOwner:layout create:NO];
         if (!store || store.syncing || !DKChatInputGlassWanted(DKChatInputController(layout))) return;
@@ -79,7 +79,7 @@ static void DKChatPanelCellSync(UIView *cell) {
 #pragma mark - 输入行
 
 // 文字 / 语音胶囊一块玻璃，左右圆钮各一块；原生不透明底色的按钮（发送键）改用该色着色的玻璃。
-static void DKChatApplyRowGlass(DKChatGlassStore *store, id layout) API_AVAILABLE(ios(26.0)) {
+static void DKChatApplyRowGlass(DKChatGlassStore *store, id layout) {
     UIView *elements = DKChatInputObjectIvar(layout, "_inputBarElementContainer");
     DKChatRowFrames frames;
     if (!DKChatInputRowFrames(layout, &frames)) return;
@@ -123,7 +123,7 @@ static UIView *DKChatPanelClipView(UIView *panel) {
 }
 
 // 面板 frame 保持原生；玻璃卡片挂在面板容器里、左右与底部内缩，面板内容按卡片形状裁剪。
-static void DKChatApplyPanelGlass(DKChatGlassStore *store, id layout) API_AVAILABLE(ios(26.0)) {
+static void DKChatApplyPanelGlass(DKChatGlassStore *store, id layout) {
     UIView *panels = DKChatInputObjectIvar(layout, "_panelsContainer");
     for (NSArray<NSString *> *entry in @[ @[ @"IESIMInputEmoticonComponent", @"_emoticonView" ],
                                           @[ @"IESIMInputPlusComponent", @"_chatPanelView" ] ]) {
@@ -147,7 +147,7 @@ static void DKChatApplyPanelGlass(DKChatGlassStore *store, id layout) API_AVAILA
 
 void DKChatInputGlassApply(id layout, BOOL clear, UIUserInterfaceStyle style) {
     if (!layout) return;
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         UIViewController *input = DKChatInputController(layout);
         UIView *plate = DKChatInputObjectIvar(layout, "_textViewBackgroundView");
         if (!input || !plate || CGRectIsEmpty(plate.bounds)) {
@@ -171,7 +171,7 @@ void DKChatInputGlassApply(id layout, BOOL clear, UIUserInterfaceStyle style) {
 }
 
 void DKChatInputGlassRestore(id layout) {
-    if (@available(iOS 26.0, *)) [DKChatGlassStore removeStoreForOwner:layout];
+    [DKChatGlassStore removeStoreForOwner:layout];
 }
 
 #pragma mark - Hook
@@ -287,7 +287,7 @@ void DKChatInputGlassRestore(id layout) {
 %hook AWEIMEmoticonThemesCollectionView
 - (void)layoutSubviews {
     %orig;
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         [[DKChatGlassStore storeForOwner:DKChatInputLayoutForView(self) create:NO] followBoundsOfMaskedView:self];
     }
 }
@@ -303,7 +303,7 @@ void DKChatInputGlassRestore(id layout) {
             @"聊天页液态玻璃", ^{ DKChatInputRefresh(); }),
             @"普通私聊与群聊的顶部和输入区悬浮在消息上：消息铺到物理屏幕顶部，顶栏返回、头像名称、通话与菜单各自为玻璃，群功能栏每项为小胶囊；消息铺到屏幕底部，未弹出键盘时输入区下移贴近屏幕底边，滑动消息会从输入区下方经过。输入框与按住说话区为胶囊，独立按钮为圆形，发送键为粉色玻璃；表情 / 加号面板与最近照片为悬浮卡片，表情提示的每个芯片各自一块玻璃，回到最新消息与新消息提示为玻璃，表情面板的搜索为圆钮、页签为胶囊；小火人改趴在输入框中间。关闭时恢复原生外观。");
     });
-    if (DKGlassOSAvailable()) {
+    if (DKGlassEnhancedAvailable()) {
         %init(DKChatInputGlassHooks);
     }
 }

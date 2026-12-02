@@ -303,7 +303,6 @@ static DKNoteNativeGlassItem *DKNoteNearestItem(DKNoteNativeGlassItem *item, NSA
     return nearest;
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKNotePairNativeGlass(DKChatGlassStore *store, UIView *carrier, DKNoteNativeGlassState *state,
                                   NSArray<DKNoteNativeGlassItem *> *middle, DKNoteNativeGlassItem *primary,
                                   NSArray<DKNoteNativeGlassItem *> *layout) {
@@ -334,7 +333,6 @@ static void DKNotePairNativeGlass(DKChatGlassStore *store, UIView *carrier, DKNo
     }
 }
 
-API_AVAILABLE(ios(26.0))
 static UIView *DKNoteGlassCarrier(UIView *bar, DKNoteNativeGlassState *state) {
     UIVisualEffectView *container = state.glassContainer;
     if (!container) {
@@ -372,7 +370,6 @@ static void DKNoteSyncListHeader(UIView *bar, DKNoteNativeGlassState *state, BOO
     DKAdjustFade(header, 0.0, CGSizeZero);
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKNoteApplyNativeGlass(UIView *bar, DKNoteNativeGlassState *state, DKNoteNativeParts *parts,
                                      UIView *middle, BOOL animate) {
     state.syncing = YES;
@@ -460,7 +457,6 @@ static CAPropertyAnimation *DKNoteOpacityAnimation(UIView *view) {
     return nil;
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKNoteSyncNativeTopBar(UIView *bar) {
     DKNoteNativeGlassState *state = DKNoteNativeState(bar);
     if (state.syncing) return;
@@ -507,7 +503,7 @@ static void DKNoteSyncNativeTopBar(UIView *bar) {
 }
 
 void DKNoteRefreshNativeTopBars(void) {
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         for (UIView *bar in gDKNoteNativeTopBars.allObjects) DKNoteSyncNativeTopBar(bar);
     }
 }
@@ -517,7 +513,7 @@ void DKNoteRefreshNativeTopBars(void) {
 - (void)layoutSubviews {
     %orig;
     if (!NSThread.isMainThread) return;
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         [gDKNoteNativeTopBars addObject:self];
         DKNoteSyncNativeTopBar(self);
     }
@@ -526,7 +522,7 @@ void DKNoteRefreshNativeTopBars(void) {
 - (void)animatedChange:(NSInteger)type {
     %orig;
     if (!NSThread.isMainThread || !DKNoteGlassEnabled()) return;
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         DKNoteNativeGlassState *state = DKNoteNativeState(self);
         if (state.parts.visibleMiddle != state.middle) DKNoteSyncNativeTopBar(self);
     }
@@ -562,7 +558,7 @@ void DKNoteRefreshNativeTopBars(void) {
 %end
 
 %ctor {
-    if (!DKGlassOSAvailable()) return;
+    if (!DKGlassEnhancedAvailable()) return;
     gDKNoteNativeTopBarClass = objc_getClass("AWEKnowledgeRichContentImpl.FullPageFeedTopBarView");
     if (!gDKNoteNativeTopBarClass) return;
     gDKNoteAuthorClass = objc_getClass("_TtCC27AWEKnowledgeRichContentImpl22FullPageFeedTopBarView19AuthorContainerView");

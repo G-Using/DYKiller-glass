@@ -11,7 +11,7 @@ extern "C" {
 
 /// bottom 为 bar 坐标中的内容底边；启用时暂时关闭表格顶部边缘效果，撤销时恢复。
 void DKChatTopBlurSync(UIView *bar, UIScrollView *table, CGFloat bottom,
-                       UIUserInterfaceStyle style, BOOL wanted) API_AVAILABLE(ios(26.0));
+                       UIUserInterfaceStyle style, BOOL wanted);
 
 #ifdef __cplusplus
 }

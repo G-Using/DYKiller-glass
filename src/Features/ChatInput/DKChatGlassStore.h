@@ -11,7 +11,6 @@ typedef NS_ENUM(NSInteger, DKChatGlassShape) {
     DKChatGlassShapeCard = 1,     // 顶部固定半径，底部与屏幕圆角同心（不小于顶部半径）
 };
 
-API_AVAILABLE(ios(26.0))
 @interface DKChatGlassStore : NSObject
 
 /// 宿主上的仓库；create 为 NO 且尚未建立时返回 nil。

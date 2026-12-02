@@ -36,7 +36,7 @@ static UIViewController *DKChatFloatingInput(UIView *view, NSHashTable<UIView *>
 }
 
 static void DKChatChipSync(UIView *cell) {
-    if (@available(iOS 26.0, *)) {
+    {
         UIViewController *input = DKChatFloatingInput(cell, gDKChatChips);
         if (!input) {
             [DKChatGlassStore removeStoreForOwner:cell];
@@ -96,7 +96,7 @@ static void DKChatRestoreViewClipState(UIView *view) {
 }
 
 static void DKChatPhotoAssetCellSync(UICollectionViewCell *cell) {
-    if (@available(iOS 26.0, *)) {
+    {
         if (!DKChatQuickPhotoPickerForCell(cell)) return;
         UIViewController *input = DKChatFloatingInput(cell, gDKChatPhotoAssetCells);
         UIView *content = cell.contentView;
@@ -145,7 +145,7 @@ static void DKChatPhotoAssetCellSync(UICollectionViewCell *cell) {
 }
 
 static void DKChatPhotoAddCellSync(UICollectionViewCell *cell) {
-    if (@available(iOS 26.0, *)) {
+    {
         if (!DKChatQuickPhotoPickerForCell(cell)) return;
         UIViewController *input = DKChatFloatingInput(cell, gDKChatPhotoAddCells);
         if (!input) {
@@ -173,7 +173,7 @@ static void DKChatPhotoAddCellSync(UICollectionViewCell *cell) {
 }
 
 static void DKChatPhotoStripSync(UIView *picker) {
-    if (@available(iOS 26.0, *)) {
+    {
         UIViewController *input = DKChatFloatingInput(picker, gDKChatPhotoStrips);
         UIView *host = picker.superview;
         if (!input || !host) {
@@ -200,7 +200,7 @@ static void DKChatPhotoStripSync(UIView *picker) {
 
 // 原生白底与外圈阴影换成同形玻璃：圆钮为正圆，新消息胶囊两端半圆；图标与文字保持原生。
 static void DKChatBottomTipsSync(UIView *tips) {
-    if (@available(iOS 26.0, *)) {
+    {
         UIViewController *input = DKChatFloatingInput(tips, gDKChatBottomTips);
         if (!input) {
             [DKChatGlassStore removeStoreForOwner:tips];
@@ -319,7 +319,7 @@ void DKChatFloatingGlassRefresh(void) {
     gDKChatPhotoAssetCells = [NSHashTable weakObjectsHashTable];
     gDKChatPhotoAddCells = [NSHashTable weakObjectsHashTable];
     gDKChatBottomTips = [NSHashTable weakObjectsHashTable];
-    if (DKGlassOSAvailable()) {
+    if (DKGlassEnhancedAvailable()) {
         %init(DKChatFloatingGlassHooks);
     }
 }

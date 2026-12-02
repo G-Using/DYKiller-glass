@@ -24,11 +24,23 @@ static UIColor *DKGlassBlack(CGFloat alpha) {
     return [UIColor colorWithWhite:0.0 alpha:alpha];
 }
 
-// 清透档整体减光，否则压不住背后的视频细节。
-// 又改小了一档：清透档底下是 ExtraLight 的白色雾化，装饰再按磨砂的强度叠上去会糊成一片白，
-// 层次反而比磨砂档更差。高光收掉一半，边界交给描边。
+// 清透档的装饰强度。
+// 清透档底下现在是「中性模糊 + 极淡暗底」，不再是白色雾化，所以不必再大幅减光；
+// 只压掉一点，避免高光和描边叠起来发白。
 static CGFloat DKGlassAlphaScale(BOOL clear) {
-    return clear ? 0.45 : 1.0;
+    return clear ? 0.72 : 1.0;
+}
+
+CGFloat DKGlassRadiusForCorner(UIView *view, UIRectCorner corner) {
+    if (!view) return 0.0;
+    if (DKGlassNativeAvailable()) {
+        SEL selector = NSSelectorFromString(@"effectiveRadiusForCorner:");
+        if ([view respondsToSelector:selector]) {
+            CGFloat (*send)(id, SEL, UIRectCorner) = (void *)objc_msgSend;
+            return send(view, selector, corner);
+        }
+    }
+    return view.layer.cornerRadius;
 }
 
 #pragma mark - 装饰视图
@@ -41,6 +53,7 @@ static CGFloat DKGlassAlphaScale(BOOL clear) {
     CAGradientLayer *_flow;
     CAShapeLayer *_outerRim;
     CAShapeLayer *_innerRim;
+    CAGradientLayer *_rimGradient;
 }
 @property (nonatomic, assign) BOOL clearTier;
 @property (nonatomic, assign) UIUserInterfaceStyle glassStyle;
@@ -89,9 +102,18 @@ static BOOL gDKGlassFlowEnabled = NO;
     _bottomShade.endPoint = CGPointMake(0.5, 1.0);
     [self.layer addSublayer:_bottomShade];
 
+    // 外描边不是一个纯色环：参考图那种玻璃的边是「上亮下暗、左右更弱」的渐变环，
+    // 用一层渐变再拿描边路径当遮罩，才能做出折射感。纯色环看起来始终像贴纸。
     _outerRim = [CAShapeLayer layer];
     _outerRim.fillColor = UIColor.clearColor.CGColor;
-    [self.layer addSublayer:_outerRim];
+    _outerRim.strokeColor = UIColor.whiteColor.CGColor;
+    _outerRim.lineWidth = 1.2;
+
+    _rimGradient = [CAGradientLayer layer];
+    _rimGradient.startPoint = CGPointMake(0.12, 0.0);
+    _rimGradient.endPoint = CGPointMake(0.88, 1.0);
+    _rimGradient.mask = _outerRim;
+    [self.layer addSublayer:_rimGradient];
 
     _innerRim = [CAShapeLayer layer];
     _innerRim.fillColor = UIColor.clearColor.CGColor;
@@ -106,6 +128,10 @@ static BOOL gDKGlassFlowEnabled = NO;
     BOOL dark = (self.glassStyle == UIUserInterfaceStyleDark);
     BOOL clear = self.clearTier;
     CGFloat scale = DKGlassAlphaScale(self.clearTier);
+
+    // 清透档只留极淡一层底：参考图那种玻璃几乎是全透的，底色一重就变灰片。
+    // 可读性靠描边 + 顶部高光撑，不靠填充。
+    self.backgroundColor = clear ? DKGlassBlack(0.05) : UIColor.clearColor;
 
     // 顶部高光：从上表面往下衰减，深色档弱一些，否则像贴了一条白胶带。
     _topSheen.colors = @[
@@ -145,11 +171,24 @@ static BOOL gDKGlassFlowEnabled = NO;
     ];
     _bottomShade.locations = @[ @0.0, @1.0 ];
 
-    // 外圈亮边是折射的主信号；内圈弱边把「厚度」内化成两层。
-    // 清透档没有 material 底色托底，整块玻璃只剩描边能定义边界，所以描边不跟着 scale 一起减。
-    _outerRim.strokeColor = DKGlassWhite(clear ? 0.42 : (dark ? 0.26 : 0.46) * scale).CGColor;
-    _innerRim.strokeColor = DKGlassWhite(clear ? 0.17 : (dark ? 0.10 : 0.16) * scale).CGColor;
-    _outerRim.lineWidth = 1.0;
+    // 外圈亮边是折射的主信号。清透档没有底色托底，边界完全靠它，所以不跟着 scale 减；
+    // 走渐变（上亮 → 中段收暗 → 下缘回亮），比纯色环更像玻璃的折射边缘。
+    if (clear) {
+        _rimGradient.colors = @[
+            (id)DKGlassWhite(0.72).CGColor,
+            (id)DKGlassWhite(0.34).CGColor,
+            (id)DKGlassWhite(0.62).CGColor
+        ];
+        _outerRim.lineWidth = 1.4;
+    } else {
+        _rimGradient.colors = @[
+            (id)DKGlassWhite((dark ? 0.34 : 0.52) * scale).CGColor,
+            (id)DKGlassWhite((dark ? 0.14 : 0.24) * scale).CGColor,
+            (id)DKGlassWhite((dark ? 0.26 : 0.40) * scale).CGColor
+        ];
+        _outerRim.lineWidth = 1.0;
+    }
+    _innerRim.strokeColor = DKGlassWhite(clear ? 0.10 : (dark ? 0.10 : 0.16) * scale).CGColor;
     _innerRim.lineWidth = 1.0;
 
     _flow.hidden = !gDKGlassFlowEnabled;
@@ -198,10 +237,12 @@ static BOOL gDKGlassFlowEnabled = NO;
     _bottomGlow.frame = CGRectMake(0.0, height * 0.72, width, height * 0.28);
     _bottomShade.frame = CGRectMake(0.0, height * 0.80, width, height * 0.20);
 
-    UIBezierPath *outer = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.5, 0.5)
-                                                    cornerRadius:MAX(radius - 0.5, 0.0)];
-    _outerRim.path = outer.CGPath;
+    CGFloat rimInset = _outerRim.lineWidth / 2.0;
+    UIBezierPath *outer = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, rimInset, rimInset)
+                                                    cornerRadius:MAX(radius - rimInset, 0.0)];
+    _rimGradient.frame = bounds;
     _outerRim.frame = bounds;
+    _outerRim.path = outer.CGPath;
 
     UIBezierPath *inner = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 2.0, 2.0)
                                                     cornerRadius:MAX(radius - 2.0, 0.0)];
@@ -275,6 +316,27 @@ BOOL DKGlassLiquidFallback(void) {
 // （重建会打断正在跑的 blur 过渡，表现为闪一下）。
 static char kDKGlassMaterialStateKey;
 
+// 中性模糊：UIBlurEffect 的公有档位全都带 material 固有色（磨砂灰 / 乳白雾），
+// 无论选哪一档都拿不到「透明玻璃」。UICustomBlurEffect 是 UIBlurEffect 的私有子类，
+// 把染色透明度归零后就是纯粹的背景模糊 —— 这才是 Clear 档该有的样子。
+// 类不存在或 KVC 不认某些键时返回 nil，由调用方退化成「完全透明，只留描边与高光」。
+static UIBlurEffect *DKGlassNeutralBlur(void) {
+    Class custom = NSClassFromString(@"UICustomBlurEffect");
+    if (!custom) return nil;
+
+    @try {
+        id effect = [[custom alloc] init];
+        // 只做很轻的扩散：参考图那种玻璃背后是看得清的，糊太重就成了磨砂灰。
+        [effect setValue:@(9.0) forKey:@"blurRadius"];
+        [effect setValue:@(0.0) forKey:@"colorTintAlpha"];
+        // 略微提饱和：纯模糊会把视频糊成灰调，提一点才像真的玻璃在透光。
+        [effect setValue:@(1.6) forKey:@"saturationDeltaFactor"];
+        return effect;
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
 id DKGlassMakeMaterial(BOOL clear, UIUserInterfaceStyle style, BOOL interactive, UIColor *tint) {
     if (DKGlassNativeAvailable()) {
         // 零硬引用：低系统上 dyld 解析不到这个类时也不会拖垮整个 dylib。
@@ -294,14 +356,13 @@ id DKGlassMakeMaterial(BOOL clear, UIUserInterfaceStyle style, BOOL interactive,
         return nil;
     }
 
-    // 伪液态分两档，这里踩过坑：
-    //  · 磨砂档 SystemMaterial —— 跟随外观、带 material 底色，文字可读性优先，正确。
-    //  · 清透档原本也用 SystemUltraThinMaterial，但它带 material 固有色，深色外观下是一块
-    //    「脏灰」而不是玻璃 —— 用户选清透看到的是灰片。改成 ExtraLight：只有极淡白色雾化，
-    //    没有 material 底色，背后视频的颜色能直接透出来，这才是 Clear 该有的样子。
+    // 伪液态分两档：
+    //  · 磨砂档 SystemMaterial —— 跟随外观、带 material 底色，文字可读性优先。
+    //  · 清透档走中性模糊（无染色），背景视频的颜色和明暗原样透出来；拿不到就干脆不模糊，
+    //    只靠装饰层的描边 + 高光撑住边界，这也是「透明玻璃」最诚实的降级。
     (void)style;
-    return [UIBlurEffect effectWithStyle:(clear ? UIBlurEffectStyleExtraLight
-                                               : UIBlurEffectStyleSystemMaterial)];
+    if (clear) return DKGlassNeutralBlur();
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
 }
 
 #pragma mark - 圆角
@@ -443,12 +504,55 @@ void DKGlassApply(UIVisualEffectView *view, BOOL clear, UIUserInterfaceStyle sty
         id material = DKGlassMakeMaterial(clear, style, interactive, tint);
         if (material) {
             view.effect = material;
-            objc_setAssociatedObject(view, &kDKGlassMaterialStateKey,
-                                     @[ @(clear), @(interactive) ],
-                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else if (view.effect) {
+            // 清透档拿不到中性模糊时是「零材质」，必须把旧 effect 清掉，
+            // 否则会留着上一次的磨砂底，越切档越灰。
+            view.effect = nil;
         }
+        objc_setAssociatedObject(view, &kDKGlassMaterialStateKey,
+                                 @[ @(clear), @(interactive) ],
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
     DKGlassApplyCorner(view, radius, capsule);
     DKGlassDecorAttach(view, clear, style, radius, capsule);
+}
+
+#pragma mark - 布局期重算圆角
+
+// 胶囊半径 = 高度 / 2，但玻璃视图创建时 bounds 还是零，那一刻算出来是 0。
+// 只在赋值时算一次的话，模糊层会以直角矩形露出来 —— 顶栏频道胶囊就是这么变成灰色方块的。
+// 这里在每次布局后按当前 bounds 重算一次，只在半径真的变了时才写 layer。
+static void DKGlassRefreshCornerGeometry(UIView *view) {
+    NSArray *state = objc_getAssociatedObject(view, &kDKGlassCornerStateKey);
+    if (state.count != 2) return;
+
+    CGFloat radius = [state[0] doubleValue];
+    if ([state[1] boolValue]) {
+        CGFloat half = CGRectGetHeight(view.bounds) / 2.0;
+        if (half > 0.5) radius = half;
+    }
+    if (fabs(view.layer.cornerRadius - radius) < 0.01) return;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    view.layer.cornerRadius = radius;
+    view.layer.cornerCurve = kCACornerCurveContinuous;
+    view.layer.masksToBounds = (radius > 0.0);
+    [CATransaction commit];
+}
+
+static void (*gDKGlassOriginLayoutSubviews)(id, SEL);
+
+static void DKGlassLayoutSubviewsHook(UIView *view, SEL command) {
+    if (gDKGlassOriginLayoutSubviews) gDKGlassOriginLayoutSubviews(view, command);
+    DKGlassRefreshCornerGeometry(view);
+}
+
+__attribute__((constructor))
+static void DKGlassCompatCtor(void) {
+    Method method = class_getInstanceMethod(UIVisualEffectView.class, @selector(layoutSubviews));
+    if (!method) return;
+    gDKGlassOriginLayoutSubviews = (void (*)(id, SEL))method_getImplementation(method);
+    method_setImplementation(method, (IMP)DKGlassLayoutSubviewsHook);
 }

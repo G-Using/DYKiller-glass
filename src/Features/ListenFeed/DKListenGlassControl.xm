@@ -75,7 +75,6 @@ static void DKListenProgressLayout(AWEListenFeedSideLabelProgressViewV2 *progres
     }
 }
 
-API_AVAILABLE(ios(26.0))
 static UIView *DKListenPinRound(DKChatGlassStore *store, UIView *view, CGFloat diameter) {
     return [store pinGlassFor:view in:view shape:DKChatGlassShapeRounded radius:diameter * 0.5 interactive:YES
                   constraints:^NSArray<NSLayoutConstraint *> *(UIView *glass) {
@@ -88,7 +87,6 @@ static UIView *DKListenPinRound(DKChatGlassStore *store, UIView *view, CGFloat d
     }];
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKListenSyncRows(DKChatGlassStore *store, DKListenHitLayer *layer, AWEListenFeedPlayControlView *control) {
     UIStackView *top = control.topStackView;
     UIStackView *topRight = control.topRightStackView;
@@ -158,7 +156,6 @@ static void DKListenSyncRows(DKChatGlassStore *store, DKListenHitLayer *layer, A
     }
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKListenSyncProgress(DKChatGlassStore *store, AWEListenFeedPlayControlView *control) {
     Class progressClass = objc_getClass("AWEListenFeedSideLabelProgressViewV2");
     if (![control.progressView isKindOfClass:progressClass]) return;
@@ -183,7 +180,6 @@ static void DKListenSyncProgress(DKChatGlassStore *store, AWEListenFeedPlayContr
     }];
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKListenControlRestore(AWEListenFeedPlayControlView *control) {
     if (![DKChatGlassStore storeForOwner:control create:NO]) return;
     [DKChatGlassStore removeStoreForOwner:control];
@@ -196,7 +192,7 @@ static void DKListenControlRestore(AWEListenFeedPlayControlView *control) {
 }
 
 static void DKListenControlSync(AWEListenFeedPlayControlView *control) {
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         if (!DKListenGlassOn()) {
             DKListenControlRestore(control);
             return;
@@ -251,5 +247,5 @@ void DKListenControlGlassRefresh(void) {
 
 %ctor {
     gDKListenControls = [NSHashTable weakObjectsHashTable];
-    if (DKGlassOSAvailable()) %init(DKListenGlassControlHooks);
+    if (DKGlassEnhancedAvailable()) %init(DKListenGlassControlHooks);
 }

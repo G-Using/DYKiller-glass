@@ -6,43 +6,32 @@
 #import "DKGlassGuard.h"
 #import "DKKeys.h"
 
-// 仍只在原生液态玻璃下成立的模块：分享面板、长按菜单、通知、提示条、聊天输入、笔记详情、
-// 听视频、媒体保存。这些尚未接入伪液态，低系统保持隐藏。
+// 已接入伪液态、低系统可用的：底栏、顶栏、评论、长按菜单、提示条、聊天页、图文详情、听视频
+// （后四个都经 DKChatGlassStore 出材质，所以改造一处就一起通了）。
+// 仍受守卫的只剩三类：依赖原生 platter 几何的底栏收缩/音频可视化、分享面板、通知、媒体保存。
 //
 // 注意两点：
 //  1) 入口页自己的 identifier 绝不能进这张表，否则低系统连页面都点不开（灰显 + 点击拦截）。
-//  2) 底栏的动态收缩、音频可视化依赖原生 platter 的元素层级，伪液态路径没有对应实现，
-//     同样列为受守卫 —— 留在外面会变成「能开但不生效」的假开关。
+//  2) 受守卫的键一律灰显并带 (iOS26+) 后缀 —— 不要为了「看起来能点」把它们放出来，
+//     放出来只会变成「能开但界面没变化」，比灰显更难排查。
 static NSSet<NSString *> *DKGlassGatedKeySet(void) {
     static NSSet<NSString *> *set;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         set = [NSSet setWithObjects:
+               // 依赖原生 platter 元素层级的两项：伪液态底栏是自己画的，没有可收缩的对象，
+               // 音频可视化也没有可贴的宿主，放开只会变成「能开但不生效」的假开关。
                DKKeyGlassTabBarCollapse,
                DKKeyGlassTabBarCollapseHideDot,
                DKKeyGlassTabBarPadPosition,
                DKKeyAudioVizPosition,
                DKKeyAudioVizStyle,
+               // 尚未接入伪液态：分享面板、通知、媒体保存。
                DKKeySharePanelGlass,
                DKKeySharePanelGlassClear,
-               DKKeyFeedMenuGlass,
-               DKKeyFeedMenuGlassClear,
                DKKeyInnerNotiGlass,
                DKKeyInnerNotiGlassClear,
                DKKeyInnerNotiCorner,
-               DKKeyTipsGlass,
-               DKKeyTipsGlassClear,
-               DKKeyChatInputGlass,
-               DKKeyChatInputGlassClear,
-               DKKeyChatTopCustomPage,
-               DKKeyChatTopBlur,
-               DKKeyChatTopCenter,
-               DKKeyChatTopStreakPosition,
-               DKKeyChatTopOnlinePosition,
-               DKKeyNoteDetailGlass,
-               DKKeyNoteDetailGlassClear,
-               DKKeyListenFeedGlass,
-               DKKeyListenFeedGlassClear,
                DKKeyMediaSaveGlass,
                DKKeyMediaSaveGlassClear,
                nil];

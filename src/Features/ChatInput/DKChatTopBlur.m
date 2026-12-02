@@ -6,7 +6,6 @@
 
 static char kDKChatTopBlurKey;
 
-API_AVAILABLE(ios(26.0))
 @interface DKChatTopBlur : NSObject
 @property (nonatomic, strong) UIVisualEffectView *view;
 @property (nonatomic, strong) UIView *mask;

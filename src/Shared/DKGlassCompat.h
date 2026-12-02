@@ -26,12 +26,16 @@ BOOL DKGlassLiquidFallback(void);
 
 /// 构造可直接赋给 UIVisualEffectView.effect 的材质。
 /// 原生：返回 UIGlassEffect（clear 决定 Clear/Regular 档，interactive 决定 flex 反馈）。
-/// 伪液态：返回 UIBlurEffect（clear 决定 UltraThin/Material 档），装饰由 DKGlassDecorAttach 补。
+/// 伪液态：清透档返回中性模糊（无染色），磨砂档返回 SystemMaterial，装饰由 DKGlassDecorAttach 补。
 id DKGlassMakeMaterial(BOOL clear, UIUserInterfaceStyle style, BOOL interactive, UIColor *tint);
 
 /// 圆角。capsule=YES 时按当前高度取半高，高度未就位（0）时退回 radius。
 /// 原生写 cornerConfiguration（带折射与高光），伪液态写 layer 并同步装饰层的描边路径。
 void DKGlassApplyCorner(UIView *view, CGFloat radius, BOOL capsule);
+
+/// 某一角的实际半径。原生走 effectiveRadiusForCorner:，低系统读落到的 layer。
+/// 聊天/图文/听视频那条链会拿它裁 mask，低系统没有这个方法，不兜会直接 unrecognized selector。
+CGFloat DKGlassRadiusForCorner(UIView *view, UIRectCorner corner);
 
 /// 挂伪液态装饰。原生可用时为空操作。
 /// host 可以是 UIVisualEffectView（装饰进 contentView 最底层）或普通 UIView（直接垫底）。

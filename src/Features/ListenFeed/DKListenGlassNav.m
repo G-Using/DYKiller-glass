@@ -43,7 +43,6 @@ static CGAffineTransform DKListenBackTransform(UIButton *back, CGPoint center) {
                                             center.y - CGRectGetMinY(frame) - CGRectGetMidY(drawn));
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKListenNavRestore(UIView *host, UIButton *back, UIView *title) {
     if (![DKChatGlassStore storeForOwner:host create:NO]) return;
     [DKChatGlassStore removeStoreForOwner:host];
@@ -53,7 +52,7 @@ static void DKListenNavRestore(UIView *host, UIButton *back, UIView *title) {
 }
 
 void DKListenGlassSyncNav(UIView *host, UIButton *back, UIView *title, CGFloat titleExtra) {
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         if (!DKListenGlassOn()) {
             DKListenNavRestore(host, back, title);
             return;

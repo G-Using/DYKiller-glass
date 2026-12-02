@@ -1,6 +1,7 @@
 // DKChatGlassStore.m — 聊天页玻璃槽位仓库实现：接管底色、材质、阴影与 mask，按轮次声明同步并完整还原。
 
 #import "DKChatGlassStore.h"
+#import "DKGlassCompat.h"
 #import "DKGlassFlexView.h"
 #import "DKUtils.h"
 #import <math.h>
@@ -403,11 +404,9 @@ static BOOL DKChatGlassSitsAtBack(UIView *glass, UIView *carrier) {
     if (!slot.configured || slot.shape != shape || slot.radius != radius) {
         slot.shape = shape;
         slot.radius = radius;
-        UICornerRadius *fixed = [UICornerRadius fixedRadius:radius];
-        glass.cornerConfiguration = shape == DKChatGlassShapeCard
-            ? [UICornerConfiguration configurationWithUniformTopRadius:fixed
-                                                   uniformBottomRadius:[UICornerRadius containerConcentricRadiusWithMinimum:radius]]
-            : [UICornerConfiguration configurationWithUniformRadius:fixed];
+        // 原生写 cornerConfiguration；低系统落到 layer。Card 形状的底部圆角靠宿主 mask 兜，
+        // 这里取统一的顶部半径就够，四角都收成半径也不会切到内容。
+        DKGlassApplyCorner(glass, radius, NO);
     }
     BOOL tintChanged = slot.tint != tint && ![slot.tint isEqual:tint];
     if (!slot.configured || slot.clear != _clear || slot.style != _style || slot.interactive != interactive || tintChanged) {
@@ -416,13 +415,19 @@ static BOOL DKChatGlassSitsAtBack(UIView *glass, UIView *carrier) {
         slot.interactive = interactive;
         slot.tint = tint;
         glass.overrideUserInterfaceStyle = _clear ? UIUserInterfaceStyleUnspecified : _style;
-        UIGlassEffect *effect = [UIGlassEffect effectWithStyle:_clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
-        effect.interactive = interactive;
-        effect.tintColor = tint ?: (_clear ? DKGlassTintForStyle(_style) : nil);
+        // 材质由兼容层给：原生 UIGlassEffect，低系统中性模糊 / 磨砂。
+        // 注意不能走 DKGlassApply —— 本类把 setEffect: 重写成空实现，只有 applyEffect: 能真正写进材质。
+        id material = DKGlassMakeMaterial(_clear, _style, interactive,
+                                          tint ?: (_clear ? DKGlassTintForStyle(_style) : nil));
+        void (^install)(void) = ^{
+            [glass applyEffect:material];
+            DKGlassApplyCorner(glass, radius, NO);
+            DKGlassDecorAttach(glass, _clear, _style, radius, NO);
+        };
         if (_animateSlotChanges && !slot.configured) {
-            [glass applyEffect:effect];
+            install();
         } else {
-            [UIView performWithoutAnimation:^{ [glass applyEffect:effect]; }];
+            [UIView performWithoutAnimation:install];
         }
     }
     slot.configured = YES;
@@ -447,8 +452,8 @@ static BOOL DKChatGlassSitsAtBack(UIView *glass, UIView *carrier) {
     rect.origin.x -= CGRectGetMinX(view.bounds);
     rect.origin.y -= CGRectGetMinY(view.bounds);
     UIBezierPath *path = DKChatRoundedPath(rect,
-        [glass effectiveRadiusForCorner:UIRectCornerTopLeft], [glass effectiveRadiusForCorner:UIRectCornerTopRight],
-        [glass effectiveRadiusForCorner:UIRectCornerBottomRight], [glass effectiveRadiusForCorner:UIRectCornerBottomLeft]);
+        DKGlassRadiusForCorner(glass, UIRectCornerTopLeft), DKGlassRadiusForCorner(glass, UIRectCornerTopRight),
+        DKGlassRadiusForCorner(glass, UIRectCornerBottomRight), DKGlassRadiusForCorner(glass, UIRectCornerBottomLeft));
     mask.layer.frame = view.bounds;
     mask.layer.path = path.CGPath;
     if (view.layer.mask != mask.layer) view.layer.mask = mask.layer;

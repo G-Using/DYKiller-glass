@@ -39,13 +39,11 @@ static CGPoint DKNoteCenter(CGRect rect) {
     return CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect));
 }
 
-API_AVAILABLE(ios(26.0))
 static UIVisualEffectView *DKNotePlaceGlass(DKChatGlassStore *store, UIView *source, UIView *bar, CGRect rect, CGPoint origin) {
     return [store placeGlassFor:source in:bar frame:CGRectOffset(rect, origin.x, origin.y)
                           shape:DKChatGlassShapeRounded radius:CGRectGetHeight(rect) * 0.5 interactive:NO tint:nil];
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKNoteSyncTopBar(DKChatGlassStore *store, UIView *bar, UIView *renderView, UIView *touchView) {
     NSMutableArray<UIView *> *controls = [NSMutableArray array];
     NSMutableArray<UIView *> *texts = [NSMutableArray array];
@@ -161,7 +159,6 @@ static void DKNoteSpaceBottomButtons(std::vector<DKNoteBottomButton> &buttons, C
     }
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKNoteSyncBottomBar(DKChatGlassStore *store, UIView *bar, UIView *renderView, UIView *touchView) {
     NSMutableArray<UIView *> *icons = [NSMutableArray array];
     NSMutableArray<UIView *> *counts = [NSMutableArray array];
@@ -245,7 +242,6 @@ static void DKNoteSyncBottomBar(DKChatGlassStore *store, UIView *bar, UIView *re
     DKComposeSetTouchRegions(touchView, hits);
 }
 
-API_AVAILABLE(ios(26.0))
 static void DKNoteRestore(UIView *bar, UIView *renderView, UIView *touchView) {
     [DKChatGlassStore removeStoreForOwner:bar];
     for (UIView *child in renderView.subviews) {
@@ -259,7 +255,7 @@ static void DKNoteRestore(UIView *bar, UIView *renderView, UIView *touchView) {
 
 static void DKNoteSync(UIView *renderView) {
     if (!NSThread.isMainThread) return;
-    if (@available(iOS 26.0, *)) {
+    if (YES) {
         UIView *bar = DKNoteBarForRenderView(renderView);
         if (!bar) return;
         [gDKNoteRenderViews addObject:renderView];
@@ -319,7 +315,7 @@ static void DKNoteRefresh(void) {
     gDKNoteGraphicsClass = objc_getClass("DanceUI._UIGraphicsView");
     gDKNoteInputClass = objc_getClass("AWEKnowledgeRichContentImpl.FullPageFeedCommentInputView");
 
-    if (DKGlassOSAvailable() && (gDKNoteTopBarClass || gDKNoteBottomBarClass)) {
+    if (DKGlassEnhancedAvailable() && (gDKNoteTopBarClass || gDKNoteBottomBarClass)) {
         DKComposeObserveRenderLayout(^(UIView *renderView) { DKNoteSync(renderView); });
         if (gDKNoteBottomBarClass) %init(DKNoteBottomBarHitHooks, DKNoteBottomBar=gDKNoteBottomBarClass);
     }

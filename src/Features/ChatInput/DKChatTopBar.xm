@@ -418,7 +418,7 @@ static void DKChatTopApplyExtra(UIViewController *host, CGFloat extra) {
 }
 
 void DKChatTopBarSync(UIView *view) {
-    if (@available(iOS 26.0, *)) {
+    {
         AWENavigationBar *bar = (id)view;
         UIViewController *input = DKChatInputControllerForPageView(bar);
         UIViewController *host = input.parentViewController;
@@ -549,7 +549,7 @@ static DKChatTopSlot *DKChatTopSlotAtPoint(AWENavigationBar *bar, CGPoint point)
 
 // 玻璃放在滚动列表后方，原生 cell 复用与过渡快照只承载内容。
 static void DKChatGroupBarSync(UIView *bar, UICollectionViewCell *pendingCell) {
-    if (@available(iOS 26.0, *)) {
+    {
         UIViewController *input = DKChatInputControllerForPageView(bar);
         if (!DKChatInputGlassWanted(input) || DKPrefBool(DKKeyChatRemoveMenu) || !DKChatTopVisible(bar)) {
             [DKChatGlassStore removeStoreForOwner:bar];
@@ -734,7 +734,7 @@ static void DKChatTopPageSync(UIViewController *host) {
         });
     }
     %init(DKChatTopLifecycleHooks);
-    if (DKGlassOSAvailable()) {
+    if (DKGlassEnhancedAvailable()) {
         %init(DKChatTopGlassHooks,
             DKChatGroupEntryBar = NSClassFromString(@"AWEIMGroupImpl.GroupZoneEntryBarView"),
             DKChatGroupEntryCell = NSClassFromString(@"AWEIMGroupImpl.GroupZoneEntryItemCell"));

@@ -4,6 +4,7 @@
 
 #import "DouyinHeaders.h"
 #import "DKGlassFlexView.h"
+#import "DKGlassCompat.h"
 #import "DKGlassGuard.h"
 #import "DKKeys.h"
 #import "DKLongPressMenu.h"
@@ -30,7 +31,7 @@ static NSHashTable<UIVisualEffectView *> *gShells;
 static NSString *gLastStatus = @"未接管";
 
 static BOOL DKFeedGlassEnabled(void) {
-    return DKGlassOSAvailable() && DKPrefBool(DKKeyFeedMenuGlass);
+    return DKGlassEnhancedAvailable() && DKPrefBool(DKKeyFeedMenuGlass);
 }
 
 static UIVisualEffectView *DKFeedShell(UIView *view) {
@@ -178,7 +179,7 @@ static void DKFeedRestoreShell(UIVisualEffectView *shell) {
     gLastStatus = @"已还原";
 }
 
-static void DKFeedApplyGlass(UIVisualEffectView *shell, UIView *anchor, BOOL followTheme) API_AVAILABLE(ios(26.0)) {
+static void DKFeedApplyGlass(UIVisualEffectView *shell, UIView *anchor, BOOL followTheme) {
     UIView *host = shell.contentView;
     if (CGRectGetWidth(host.bounds) < 8.0 || CGRectGetHeight(host.bounds) < 8.0) return;
 
@@ -198,10 +199,8 @@ static void DKFeedApplyGlass(UIVisualEffectView *shell, UIView *anchor, BOOL fol
         glass.userInteractionEnabled = NO;
         glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         CGFloat radius = MAX(shell.layer.cornerRadius, kDKFeedShellRadiusFloor);
-        UICornerRadius *top = [UICornerRadius containerConcentricRadiusWithMinimum:radius];
-        glass.cornerConfiguration = [UICornerConfiguration configurationWithUniformTopRadius:top
-                                                                            bottomLeftRadius:nil
-                                                                           bottomRightRadius:nil];
+        // 原生写 cornerConfiguration，低系统落到 layer + 连续曲线。
+        DKGlassApplyCorner(glass, radius, NO);
         glass.flexSourceView = host;
         objc_setAssociatedObject(shell, &kDKShellGlassKey, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -222,18 +221,20 @@ static void DKFeedApplyGlass(UIVisualEffectView *shell, UIView *anchor, BOOL fol
 
     UIUserInterfaceStyle override = clear ? UIUserInterfaceStyleUnspecified : style;
     if (glass.overrideUserInterfaceStyle != override) glass.overrideUserInterfaceStyle = override;
-    UIGlassEffect *current = [glass.effect isKindOfClass:UIGlassEffect.class] ? (UIGlassEffect *)glass.effect : nil;
+    // 材质与装饰全交给兼容层：原生走 UIGlassEffect，低系统走中性模糊 + 自绘高光，
+    // 兼容层内部按参数去重，这里每帧调用也不会重建模糊。
     NSString *want = [NSString stringWithFormat:@"%d|%ld", clear, (long)style];
-    if (!current || ![objc_getAssociatedObject(glass, &kDKGlassStateKey) isEqualToString:want]) {
-        UIGlassEffect *effect = [UIGlassEffect effectWithStyle:clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
-        effect.tintColor = clear ? DKGlassTintForStyle(style) : nil;
-        effect.interactive = YES;
-        void (^install)(void) = ^{
-            objc_setAssociatedObject(glass, &kDKGlassEffectKey, effect, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            glass.effect = effect;
-        };
-        if (fresh) [UIView animateWithDuration:0.25 animations:install];
-        else install();
+    BOOL restyle = fresh || ![objc_getAssociatedObject(glass, &kDKGlassStateKey) isEqualToString:want];
+    void (^install)(void) = ^{
+        DKGlassApply(glass, clear, style, YES, clear ? DKGlassTintForStyle(style) : nil,
+                     MAX(shell.layer.cornerRadius, kDKFeedShellRadiusFloor), NO);
+    };
+    if (restyle && fresh) {
+        [UIView animateWithDuration:0.25 animations:install];
+    } else {
+        install();
+    }
+    if (restyle) {
         objc_setAssociatedObject(glass, &kDKGlassStateKey, want, OBJC_ASSOCIATION_COPY_NONATOMIC);
     }
     BOOL themed = DKFeedCanFollowTheme(host) && ![host awe_hasPreferredTheme];
@@ -252,11 +253,11 @@ static void DKFeedSyncGlass(UIViewController *panel) {
         return;
     }
     BOOL followTheme = [panel isKindOfClass:NSClassFromString(@"AWEVideoLongPressPanelViewController")];
-    if (@available(iOS 26.0, *)) DKFeedApplyGlass(shell, panel.view, followTheme);
+    DKFeedApplyGlass(shell, panel.view, followTheme);
 }
 
 NSString *DKFeedMenuGlassStatus(void) {
-    if (!DKGlassOSAvailable()) return @"系统低于 iOS 26，不安装";
+    if (!DKGlassEnhancedAvailable()) return @"当前环境不支持";
     NSString *setting = !DKPrefBool(DKKeyFeedMenuGlass) ? @"关闭"
                       : (DKPrefBool(DKKeyFeedMenuGlassClear) ? @"清透玻璃" : @"模糊玻璃");
     return [NSString stringWithFormat:@"设置 %@  在场外壳 %lu  %@", setting,
@@ -379,7 +380,7 @@ NSString *DKFeedMenuGlassStatus(void) {
             @"开启后菜单文字与图标跟随抖音的深浅色：浅色模式为黑色，深色模式为白色。"
             @"下次打开长按菜单时生效。评论的长按菜单跟随「分享面板液态玻璃」。");
     });
-    if (!DKGlassOSAvailable()) return;
+    if (!DKGlassEnhancedAvailable()) return;
     %init(DKFeedMenuGlassHooks);
     if ([UIView instancesRespondToSelector:@selector(awe_preferDarkTheme)]
         && [UIView instancesRespondToSelector:@selector(awe_cancelPreferredTheme)]

@@ -331,16 +331,16 @@ static BOOL DKLegacyInkIsLight(NSArray *buttons, NSInteger selectedIndex, UIUser
 }
 
 static UIColor *DKLegacyInkColor(BOOL selected, BOOL lightBackground) {
-    // 清透档底下是 ExtraLight 的浅色雾化（固定亮面，不跟深色外观），白字会直接糊进白雾里。
-    // 这一档一律用深色内容，跟 iOS 26 Clear 的取色口径一致。
-    if (DKLegacyUsesClear()) lightBackground = YES;
+    // 清透档现在是「中性模糊 + 极淡暗底」，压在视频上也偏暗，白字才是正确取色。
+    // 只有磨砂档才跟随页面明暗翻转。
+    if (DKLegacyUsesClear()) lightBackground = NO;
     CGFloat white = lightBackground ? 0.0 : 1.0;
     return [UIColor colorWithWhite:white alpha:(selected ? 1.0 : 0.62)];
 }
 
-// 清透档的模糊层是固定亮面，装饰配比也得按浅色算，否则深色外观下高光会被压到看不见。
+// 清透档不再强制浅色外观：材质是中性的，装饰配比按页面明暗走才不出错。
 static UIUserInterfaceStyle DKLegacyGlassStyle(void) {
-    return DKLegacyUsesClear() ? UIUserInterfaceStyleLight : gLegacyStyle;
+    return gLegacyStyle;
 }
 
 #pragma mark - 建立
