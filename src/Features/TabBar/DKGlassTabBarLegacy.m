@@ -107,7 +107,16 @@ static UILabel *DKLegacyLabel(UIView *button) {
     // innerView.label 在各版本里位置固定，取不到再退到按钮自身的 accessibilityLabel。
     id inner = DKLegacyValue(button, @"innerView");
     UIView *label = DKLegacyValue(inner, @"label");
-    return [label isKindOfClass:UILabel.class] ? (UILabel *)label : nil;
+    if ([label isKindOfClass:UILabel.class]) return (UILabel *)label;
+
+    // 39.x 与 41.x 之间 innerView 换过包装层，扫一层子视图兜底。
+    for (UIView *sub in button.subviews) {
+        if ([sub isKindOfClass:UILabel.class]) return (UILabel *)sub;
+        for (UIView *deep in sub.subviews) {
+            if ([deep isKindOfClass:UILabel.class]) return (UILabel *)deep;
+        }
+    }
+    return nil;
 }
 
 static NSString *DKLegacyButtonTitle(UIView *button) {
@@ -127,6 +136,37 @@ static UITabBarController *DKLegacyController(UIView *view) {
         if ([responder isKindOfClass:UITabBarController.class]) return (UITabBarController *)responder;
     }
     return nil;
+}
+
+// tabBarButtons 取不到时的兜底：直接扫子树里抖音的底栏按钮，按 x 排序还原视觉顺序。
+// 39.7 与 41.3 之间这个 KVC 键曾经改过一次归属，硬依赖它会整条底栏消失。
+static void DKLegacyCollectButtons(UIView *root, NSMutableArray<UIView *> *out, NSUInteger depth) {
+    if (depth > 6) return;
+    Class elementClass = NSClassFromString(@"AWETabBarElementButton");
+    for (UIView *sub in root.subviews) {
+        if (elementClass && [sub isKindOfClass:elementClass]) {
+            [out addObject:sub];
+            continue;
+        }
+        DKLegacyCollectButtons(sub, out, depth + 1);
+    }
+}
+
+static NSArray<UIView *> *DKLegacyButtonsFor(UIView *douyinBar) {
+    NSArray *buttons = DKLegacyValue(douyinBar, @"tabBarButtons");
+    if ([buttons isKindOfClass:NSArray.class] && buttons.count > 0) return buttons;
+
+    NSMutableArray<UIView *> *scanned = [NSMutableArray array];
+    DKLegacyCollectButtons(douyinBar, scanned, 0);
+    if (scanned.count == 0) return @[];
+    [scanned sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        CGRect fa = [a convertRect:a.bounds toView:douyinBar];
+        CGRect fb = [b convertRect:b.bounds toView:douyinBar];
+        if (fa.origin.x < fb.origin.x) return NSOrderedAscending;
+        if (fa.origin.x > fb.origin.x) return NSOrderedDescending;
+        return NSOrderedSame;
+    }];
+    return scanned;
 }
 
 static NSString *DKLegacyBadgeText(UIView *button) {
@@ -246,6 +286,12 @@ static NSString *DKLegacyBadgeText(UIView *button) {
     SEL selector = NSSelectorFromString(kDKLegacyTabClickSelector);
     if (!controller || ![controller respondsToSelector:selector]) return;
     id gesture = DKLegacyValue(button, @"singleTapGes");
+    if (!gesture) {
+        // 属性读不到时退回按钮自己识别到的手势，避免回调收到 nil 后按空手势处理。
+        for (UIGestureRecognizer *candidate in button.gestureRecognizers) {
+            if ([candidate isKindOfClass:UITapGestureRecognizer.class]) { gesture = candidate; break; }
+        }
+    }
     ((void (*)(id, SEL, id, id))objc_msgSend)(controller, selector, button, gesture);
 }
 
@@ -448,7 +494,7 @@ static void DKLegacyTapPlus(UIView *host) {
         if ([DKLegacyValue(button, @"type") longLongValue] == kDKLegacyPlusType) { plus = button; break; }
     }
     if (!plus && gLegacyHostBar) {
-        for (UIView *button in DKLegacyValue(gLegacyHostBar, @"tabBarButtons") ?: @[]) {
+        for (UIView *button in DKLegacyButtonsFor(gLegacyHostBar)) {
             if ([DKLegacyValue(button, @"type") longLongValue] == kDKLegacyPlusType) { plus = button; break; }
         }
     }
@@ -478,7 +524,7 @@ static void DKLegacySyncPlusIcon(void) {
     // 默认样式：沿用抖音拍摄按钮自带的图标，模板化后按当前极性着色。
     UIImage *source = nil;
     if (gLegacyHostBar) {
-        for (UIView *button in DKLegacyValue(gLegacyHostBar, @"tabBarButtons") ?: @[]) {
+        for (UIView *button in DKLegacyButtonsFor(gLegacyHostBar)) {
             if ([DKLegacyValue(button, @"type") longLongValue] != kDKLegacyPlusType) continue;
             for (UIView *sub in ((UIView *)button).subviews) {
                 if (![sub isKindOfClass:UIImageView.class]) continue;
@@ -624,12 +670,12 @@ void DKGlassTabBarLegacyTeardown(void) {
     if (!gLegacyBar) {
         // 即使没建过，也要把可能残留的隐藏态还原。
         if (gLegacyHostBar) {
-            DKLegacySetNativeVisible(gLegacyHostBar, DKLegacyValue(gLegacyHostBar, @"tabBarButtons") ?: @[], YES);
+            DKLegacySetNativeVisible(gLegacyHostBar, DKLegacyButtonsFor(gLegacyHostBar), YES);
         }
         return;
     }
     UIView *host = gLegacyHostBar;
-    NSArray *buttons = host ? (DKLegacyValue(host, @"tabBarButtons") ?: @[]) : @[];
+    NSArray *buttons = host ? DKLegacyButtonsFor(host) : @[];
     DKLegacySetNativeVisible(host, buttons, YES);
 
     [gLegacyBar removeFromSuperview];
@@ -666,8 +712,8 @@ void DKGlassTabBarLegacyUpdate(UIView *douyinBar) {
     if (gLegacyHostBar && gLegacyHostBar != douyinBar) DKGlassTabBarLegacyTeardown();
     gLegacyHostBar = douyinBar;
 
-    NSArray *buttons = DKLegacyValue(douyinBar, @"tabBarButtons");
-    if (![buttons isKindOfClass:NSArray.class] || buttons.count == 0) return;
+    NSArray *buttons = DKLegacyButtonsFor(douyinBar);
+    if (buttons.count == 0) return;
 
     UITabBarController *controller = DKLegacyController(douyinBar);
     if (!controller) return;
