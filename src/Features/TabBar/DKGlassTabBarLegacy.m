@@ -647,7 +647,6 @@ void DKGlassTabBarLegacyTeardown(void) {
     gLegacyKinds = nil;
     gLegacyTitles = nil;
     gLegacySignature = nil;
-    gLegacyBadges = nil;
 }
 
 void DKGlassTabBarLegacyRefresh(void) {
