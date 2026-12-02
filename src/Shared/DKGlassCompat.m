@@ -25,8 +25,10 @@ static UIColor *DKGlassBlack(CGFloat alpha) {
 }
 
 // 清透档整体减光，否则压不住背后的视频细节。
+// 又改小了一档：清透档底下是 ExtraLight 的白色雾化，装饰再按磨砂的强度叠上去会糊成一片白，
+// 层次反而比磨砂档更差。高光收掉一半，边界交给描边。
 static CGFloat DKGlassAlphaScale(BOOL clear) {
-    return clear ? 0.62 : 1.0;
+    return clear ? 0.45 : 1.0;
 }
 
 #pragma mark - 装饰视图
@@ -143,8 +145,9 @@ static BOOL gDKGlassFlowEnabled = NO;
     _bottomShade.locations = @[ @0.0, @1.0 ];
 
     // 外圈亮边是折射的主信号；内圈弱边把「厚度」内化成两层。
-    _outerRim.strokeColor = DKGlassWhite((dark ? 0.26 : 0.46) * scale).CGColor;
-    _innerRim.strokeColor = DKGlassWhite((dark ? 0.10 : 0.16) * scale).CGColor;
+    // 清透档没有 material 底色托底，整块玻璃只剩描边能定义边界，所以描边不跟着 scale 一起减。
+    _outerRim.strokeColor = DKGlassWhite(clear ? 0.42 : (dark ? 0.26 : 0.46) * scale).CGColor;
+    _innerRim.strokeColor = DKGlassWhite(clear ? 0.17 : (dark ? 0.10 : 0.16) * scale).CGColor;
     _outerRim.lineWidth = 1.0;
     _innerRim.lineWidth = 1.0;
 
@@ -290,9 +293,13 @@ id DKGlassMakeMaterial(BOOL clear, UIUserInterfaceStyle style, BOOL interactive,
         return nil;
     }
 
-    // 伪液态：磨砂档用 Material（有底色、可读性好），清透档用 UltraThin（透出更多视频）。
+    // 伪液态分两档，这里踩过坑：
+    //  · 磨砂档 SystemMaterial —— 跟随外观、带 material 底色，文字可读性优先，正确。
+    //  · 清透档原本也用 SystemUltraThinMaterial，但它带 material 固有色，深色外观下是一块
+    //    「脏灰」而不是玻璃 —— 用户选清透看到的是灰片。改成 ExtraLight：只有极淡白色雾化，
+    //    没有 material 底色，背后视频的颜色能直接透出来，这才是 Clear 该有的样子。
     (void)style;
-    return [UIBlurEffect effectWithStyle:(clear ? UIBlurEffectStyleSystemUltraThinMaterial
+    return [UIBlurEffect effectWithStyle:(clear ? UIBlurEffectStyleExtraLight
                                                : UIBlurEffectStyleSystemMaterial)];
 }
 

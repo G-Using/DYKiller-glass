@@ -98,6 +98,14 @@ static BOOL DKLegacyUsesClear(void) {
     return DKGlassEnhancedAvailable() && DKPrefBool(DKKeyGlassTabBarClear);
 }
 
+// 拍摄圆键是否该出现。原生路径靠把按钮 hidden 掉实现移除，self-drawn 这层看不到那个 hidden，
+// 必须自己读同一份设置，否则用户在「移除底栏项目」里去掉拍摄，圆键还挂在那儿。
+static BOOL DKLegacyPlusWanted(void) {
+    if (DKPrefBool(DKKeyHidePlusButton)) return NO;
+    NSString *key = [DKKeyBottomBarHidePrefix stringByAppendingString:@"homepage_publish"];
+    return !DKPrefBool(key);
+}
+
 // 缩放下限钳到 1%，避免 0 缩放产生不可逆变换。
 static CGFloat DKLegacyScale(NSString *key) {
     return MAX(DKAdjustValue(key), 1) / 100.0;
@@ -323,8 +331,16 @@ static BOOL DKLegacyInkIsLight(NSArray *buttons, NSInteger selectedIndex, UIUser
 }
 
 static UIColor *DKLegacyInkColor(BOOL selected, BOOL lightBackground) {
+    // 清透档底下是 ExtraLight 的浅色雾化（固定亮面，不跟深色外观），白字会直接糊进白雾里。
+    // 这一档一律用深色内容，跟 iOS 26 Clear 的取色口径一致。
+    if (DKLegacyUsesClear()) lightBackground = YES;
     CGFloat white = lightBackground ? 0.0 : 1.0;
     return [UIColor colorWithWhite:white alpha:(selected ? 1.0 : 0.62)];
+}
+
+// 清透档的模糊层是固定亮面，装饰配比也得按浅色算，否则深色外观下高光会被压到看不见。
+static UIUserInterfaceStyle DKLegacyGlassStyle(void) {
+    return DKLegacyUsesClear() ? UIUserInterfaceStyleLight : gLegacyStyle;
 }
 
 #pragma mark - 建立
@@ -561,7 +577,10 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
 
     CGFloat capsuleWidth = itemsWidth + kDKLegacyCapsulePadH * 2.0;
     CGFloat groupHeight = MAX(capsuleHeight, plusDiameter);
-    CGFloat groupWidth = capsuleWidth + (count > 0 ? kDKLegacyPlusGap + plusDiameter : 0.0);
+    // 拍摄键被移除时整组只剩胶囊：不能再留那段间隙，否则胶囊会被系统性地偏左。
+    BOOL showPlus = DKLegacyPlusWanted();
+    CGFloat plusSpan = showPlus ? (kDKLegacyPlusGap + plusDiameter) : 0.0;
+    CGFloat groupWidth = capsuleWidth + (count > 0 ? plusSpan : 0.0);
     CGFloat maxWidth = hostWidth - kDKLegacySideInset * 2.0;
 
     // 「胶囊长度」按比例缩，缩到放不下时按可用宽度反压。
@@ -569,7 +588,7 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
     if (groupWidth > maxWidth) {
         CGFloat overflow = groupWidth - maxWidth;
         capsuleWidth = MAX(capsuleWidth - overflow, itemWidth * count * 0.5);
-        groupWidth = capsuleWidth + kDKLegacyPlusGap + plusDiameter;
+        groupWidth = capsuleWidth + plusSpan;
     }
 
     // 纵向：贴在安全区之上。宿主自身若已吃掉安全区，safeAreaInsets.bottom 为 0。
@@ -587,7 +606,7 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
 
     CGFloat capsuleY = groupHeight - capsuleHeight;
     gLegacyCapsule.frame = CGRectMake(0.0, capsuleY, capsuleWidth, capsuleHeight);
-    DKGlassApply(gLegacyCapsule, DKLegacyUsesClear(), gLegacyStyle, NO, nil, capsuleHeight / 2.0, YES);
+    DKGlassApply(gLegacyCapsule, DKLegacyUsesClear(), DKLegacyGlassStyle(), NO, nil, capsuleHeight / 2.0, YES);
 
     // 项目行在胶囊内左右撑满，垂直居中。
     CGRect rowFrame = CGRectInset(gLegacyCapsule.bounds, kDKLegacyCapsulePadH, 0.0);
@@ -601,17 +620,21 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
         [item setNeedsLayout];
     }
 
-    // 拍摄圆键：与胶囊同底、右侧齐平。
-    CGFloat plusX = capsuleWidth + kDKLegacyPlusGap;
-    CGFloat plusY = groupHeight - plusDiameter;
-    gLegacyPlusKey.frame = CGRectMake(plusX, plusY, plusDiameter, plusDiameter);
-    DKGlassApply(gLegacyPlusKey, DKLegacyUsesClear(), gLegacyStyle, NO, nil, plusDiameter / 2.0, YES);
+    // 拍摄圆键：与胶囊同底、右侧齐平。被移除时彻底不参与布局，也不吃触摸。
+    if (showPlus) {
+        CGFloat plusX = capsuleWidth + kDKLegacyPlusGap;
+        CGFloat plusY = groupHeight - plusDiameter;
+        gLegacyPlusKey.frame = CGRectMake(plusX, plusY, plusDiameter, plusDiameter);
+        DKGlassApply(gLegacyPlusKey, DKLegacyUsesClear(), DKLegacyGlassStyle(), NO, nil, plusDiameter / 2.0, YES);
 
-    CGFloat inset = plusDiameter * 0.26;
-    CGRect iconFrame = CGRectInset(gLegacyPlusKey.bounds, inset, inset);
-    gLegacyPlusIcon.frame = iconFrame;
-    gLegacyPlusAccent.frame = iconFrame;
-    gLegacyPlusHit.frame = gLegacyPlusKey.bounds;
+        CGFloat inset = plusDiameter * 0.26;
+        CGRect iconFrame = CGRectInset(gLegacyPlusKey.bounds, inset, inset);
+        gLegacyPlusIcon.frame = iconFrame;
+        gLegacyPlusAccent.frame = iconFrame;
+        gLegacyPlusHit.frame = gLegacyPlusKey.bounds;
+    }
+    if (gLegacyPlusKey.hidden == showPlus) gLegacyPlusKey.hidden = !showPlus;
+    gLegacyPlusHit.userInteractionEnabled = showPlus;
 }
 
 #pragma mark - 拍摄圆键点击
