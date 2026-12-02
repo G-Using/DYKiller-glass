@@ -316,21 +316,23 @@ BOOL DKGlassLiquidFallback(void) {
 // （重建会打断正在跑的 blur 过渡，表现为闪一下）。
 static char kDKGlassMaterialStateKey;
 
-// 中性模糊：UIBlurEffect 的公有档位全都带 material 固有色（磨砂灰 / 乳白雾），
-// 无论选哪一档都拿不到「透明玻璃」。UICustomBlurEffect 是 UIBlurEffect 的私有子类，
-// 把染色透明度归零后就是纯粹的背景模糊 —— 这才是 Clear 档该有的样子。
-// 类不存在或 KVC 不认某些键时返回 nil，由调用方退化成「完全透明，只留描边与高光」。
-static UIBlurEffect *DKGlassNeutralBlur(void) {
+// 可调模糊：UIBlurEffect 的公有档位全都带 material 固有色（磨砂灰 / 乳白雾），
+// 选哪一档都拿不到玻璃感 —— 深色背景上尤其明显，SystemMaterial 直接是一块灰板。
+// UICustomBlurEffect 是 UIBlurEffect 的私有子类，模糊半径和染色可以分开调：
+//   清透档 = 半径小 + 无染色 → 背景清晰透出来；
+//   磨砂档 = 半径大 + 一点黑染 → 烟熏玻璃，白字压得住又不像塑料板。
+// 类不存在或 KVC 不认某些键时返回 nil，调用方退化成「完全透明，只留描边与高光」。
+static UIBlurEffect *DKGlassTunedBlur(CGFloat radius, UIColor *tint, CGFloat tintAlpha) {
     Class custom = NSClassFromString(@"UICustomBlurEffect");
     if (!custom) return nil;
 
     @try {
         id effect = [[custom alloc] init];
-        // 只做很轻的扩散：参考图那种玻璃背后是看得清的，糊太重就成了磨砂灰。
-        [effect setValue:@(9.0) forKey:@"blurRadius"];
-        [effect setValue:@(0.0) forKey:@"colorTintAlpha"];
+        [effect setValue:@(radius) forKey:@"blurRadius"];
+        if (tint) [effect setValue:tint forKey:@"colorTint"];
+        [effect setValue:@(tintAlpha) forKey:@"colorTintAlpha"];
         // 略微提饱和：纯模糊会把视频糊成灰调，提一点才像真的玻璃在透光。
-        [effect setValue:@(1.6) forKey:@"saturationDeltaFactor"];
+        [effect setValue:@(1.5) forKey:@"saturationDeltaFactor"];
         return effect;
     } @catch (__unused NSException *exception) {
         return nil;
@@ -356,13 +358,12 @@ id DKGlassMakeMaterial(BOOL clear, UIUserInterfaceStyle style, BOOL interactive,
         return nil;
     }
 
-    // 伪液态分两档：
-    //  · 磨砂档 SystemMaterial —— 跟随外观、带 material 底色，文字可读性优先。
-    //  · 清透档走中性模糊（无染色），背景视频的颜色和明暗原样透出来；拿不到就干脆不模糊，
-    //    只靠装饰层的描边 + 高光撑住边界，这也是「透明玻璃」最诚实的降级。
-    (void)style;
-    if (clear) return DKGlassNeutralBlur();
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+    // 两档都走可调模糊，区别只在半径与染色：
+    //  · 清透 = 几乎没有底色，只把背景糊开一点点，靠渐变描边和高光定义边界（参考图那种）。
+    //  · 磨砂 = 更强扩散 + 一层很淡的黑，深色页面上是烟熏玻璃，白字可读。
+    if (clear) return DKGlassTunedBlur(9.0, nil, 0.0);
+    BOOL dark = (style != UIUserInterfaceStyleLight);
+    return DKGlassTunedBlur(22.0, dark ? UIColor.blackColor : UIColor.whiteColor, dark ? 0.26 : 0.12);
 }
 
 #pragma mark - 圆角
