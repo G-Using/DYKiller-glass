@@ -285,14 +285,15 @@ static UIColor *DKLegacyInkColor(BOOL selected, BOOL lightBackground) {
 
 static UIVisualEffectView *DKLegacyMakeGlass(UIView *host) {
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:nil];
-    glass.userInteractionEnabled = NO;
+    // 必须可交互：图标、文字与点击层都挂在 contentView 里，关掉后整条胶囊点不动。
+    glass.userInteractionEnabled = YES;
     glass.backgroundColor = UIColor.clearColor;
     DKGlassApply(glass, DKLegacyUsesClear(), DKLegacyResolvedStyle(host), NO, nil, 0.0, YES);
     return glass;
 }
 
 static void DKLegacyBuild(UIView *host) {
-    gLegacyBar = [[UIView alloc] initWithFrame:host.bounds];
+    gLegacyBar = [[UIView alloc] initWithFrame:CGRectZero];
     gLegacyBar.backgroundColor = UIColor.clearColor;
     gLegacyBar.autoresizingMask = UIViewAutoresizingNone;
 
@@ -373,6 +374,10 @@ static BOOL DKLegacySyncItems(UIView *host, NSArray *buttons, UITabBarController
         if (DKTabBarRemovalHides(button)) continue;
 
         NSString *tabID = DKTabBarButtonTabID(button);
+        // 用户给这个 tab 起过自定义名字就用它，与原生路径同一口径。
+        NSString *custom = tabID ? DKTabBarCustomTitle(tabID) : nil;
+        if (custom.length > 0) title = custom;
+
         [visible addObject:button];
         // validIndex 取不到时退回顺序下标，避免多颗按钮都落到 0 让选中态串台。
         NSNumber *validIndex = DKLegacyValue(button, @"validIndex");
@@ -496,8 +501,6 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
     CGFloat hostHeight = CGRectGetHeight(hostBounds);
     if (hostWidth <= 0.0 || hostHeight <= 0.0) return;
 
-    if (!CGRectEqualToRect(gLegacyBar.frame, hostBounds)) gLegacyBar.frame = hostBounds;
-
     CGFloat heightScale = DKLegacyScale(DKKeyGlassTabBarCapsuleHeight);
     CGFloat lengthScale = DKLegacyScale(DKKeyGlassTabBarCapsuleLength);
     CGFloat plusScale = DKLegacyScale(DKKeyGlassTabBarPlusSize);
@@ -511,6 +514,7 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
     CGFloat itemsWidth = itemWidth * count;
 
     CGFloat capsuleWidth = itemsWidth + kDKLegacyCapsulePadH * 2.0;
+    CGFloat groupHeight = MAX(capsuleHeight, plusDiameter);
     CGFloat groupWidth = capsuleWidth + (count > 0 ? kDKLegacyPlusGap + plusDiameter : 0.0);
     CGFloat maxWidth = hostWidth - kDKLegacySideInset * 2.0;
 
@@ -524,14 +528,20 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
 
     // 纵向：贴在安全区之上。宿主自身若已吃掉安全区，safeAreaInsets.bottom 为 0。
     CGFloat safeBottom = MAX(host.safeAreaInsets.bottom, 0.0);
-    CGFloat capsuleBottom = hostHeight - safeBottom - kDKLegacyBottomInset;
-    if (capsuleBottom < capsuleHeight) capsuleBottom = hostHeight - kDKLegacyBottomInset;
+    CGFloat groupBottom = hostHeight - safeBottom - kDKLegacyBottomInset;
+    if (groupBottom < groupHeight) groupBottom = hostHeight - kDKLegacyBottomInset;
 
     CGFloat groupX = (hostWidth - groupWidth) / 2.0;
-    CGFloat capsuleY = capsuleBottom - capsuleHeight;
+    CGFloat groupY = groupBottom - groupHeight;
 
-    gLegacyCapsule.frame = CGRectMake(groupX, capsuleY, capsuleWidth, capsuleHeight);
-    DKGlassApply(gLegacyCapsule, DKLegacyUsesClear(), gLegacyStyle, NO, nil, 0.0, YES);
+    // 容器只覆盖这颗胶囊加圆键这么大——铺满整条底栏会吞掉视频的双击与上滑手势。
+    if (!CGRectEqualToRect(gLegacyBar.frame, CGRectMake(groupX, groupY, groupWidth, groupHeight))) {
+        gLegacyBar.frame = CGRectMake(groupX, groupY, groupWidth, groupHeight);
+    }
+
+    CGFloat capsuleY = groupHeight - capsuleHeight;
+    gLegacyCapsule.frame = CGRectMake(0.0, capsuleY, capsuleWidth, capsuleHeight);
+    DKGlassApply(gLegacyCapsule, DKLegacyUsesClear(), gLegacyStyle, NO, nil, capsuleHeight / 2.0, YES);
 
     // 项目行在胶囊内左右撑满，垂直居中。
     CGRect rowFrame = CGRectInset(gLegacyCapsule.bounds, kDKLegacyCapsulePadH, 0.0);
@@ -546,8 +556,8 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
     }
 
     // 拍摄圆键：与胶囊同底、右侧齐平。
-    CGFloat plusX = CGRectGetMaxX(gLegacyCapsule.frame) + kDKLegacyPlusGap;
-    CGFloat plusY = capsuleBottom - plusDiameter;
+    CGFloat plusX = capsuleWidth + kDKLegacyPlusGap;
+    CGFloat plusY = groupHeight - plusDiameter;
     gLegacyPlusKey.frame = CGRectMake(plusX, plusY, plusDiameter, plusDiameter);
     DKGlassApply(gLegacyPlusKey, DKLegacyUsesClear(), gLegacyStyle, NO, nil, plusDiameter / 2.0, YES);
 
