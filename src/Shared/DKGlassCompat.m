@@ -104,6 +104,7 @@ static BOOL gDKGlassFlowEnabled = NO;
 // 深浅色与档位决定每一层的透明度；每层单独设，避免整块 alpha 叠乘。
 - (void)applyPalette {
     BOOL dark = (self.glassStyle == UIUserInterfaceStyleDark);
+    BOOL clear = self.clearTier;
     CGFloat scale = DKGlassAlphaScale(self.clearTier);
 
     // 顶部高光：从上表面往下衰减，深色档弱一些，否则像贴了一条白胶带。
