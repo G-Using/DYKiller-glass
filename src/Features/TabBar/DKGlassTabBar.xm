@@ -1274,6 +1274,11 @@ static void DKGlassAnimatePlusKey(void) {
 
 // 系统没有公开手动收缩的方法，入口在 visual provider。系统改名时不收缩，底栏保持展开。
 void DKGlassTabBarSetCollapsed(BOOL collapsed) {
+    // 自绘路径不经过 visual provider：直接改自绘胶囊的几何。
+    if (DKGlassLiquidFallback()) {
+        DKGlassTabBarLegacySetCollapsed(collapsed);
+        return;
+    }
     if (collapsed == gCollapsed || !gCollapsePlatter) return;
     static Ivar providerIvar;
     static dispatch_once_t once;

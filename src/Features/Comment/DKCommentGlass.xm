@@ -24,7 +24,7 @@ static NSString *const kDKFoldDisplayClass =
 
 static const CGFloat kDKSlotSizeTolerance = 0.5;
 // 槽位无圆角时的顶部半径下限，避免有效圆角为 0 失去折射高光。
-static const CGFloat kDKTopRadiusFloor = 8.0;
+static const CGFloat kDKTopRadiusFloor = 22.0;
 static const NSTimeInterval kDKGlassAnimationDuration = 0.25;
 // 满幅底色清扫深度上限：主面板需覆盖至 Cell 内，输入栏容器仅到表情面板 tab 条。
 static const NSUInteger kDKPanelCoverWalkDepth = 14;
@@ -352,12 +352,16 @@ static void DKApplyGlassShape(UIVisualEffectView *glass, UIView *slot, DKGlassSh
         return;
     }
 
-    CGFloat floor = slot.layer.cornerRadius;
-    if (floor <= 0.0) floor = kDKTopRadiusFloor;
     // 主面板上圆下方：面板贴底，下边缘不该有圆角与描边。
+    // 原生抖音面板顶角只有 8pt 左右，看起来接近直角；玻璃层单独放大到 22pt，
+    // 槽位自身也跟着裁，避免玻璃圆弧外面漏出一圈直角底色。
+    CGFloat floor = MAX(slot.layer.cornerRadius, kDKTopRadiusFloor);
     if (DKGlassLiquidFallback()) {
         glass.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
     }
+    slot.layer.cornerCurve = kCACornerCurveContinuous;
+    slot.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
+    if (slot.layer.cornerRadius < floor) slot.layer.cornerRadius = floor;
     DKGlassApplyCorner(glass, floor, NO);
 }
 

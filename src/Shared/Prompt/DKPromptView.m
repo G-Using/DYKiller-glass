@@ -287,11 +287,12 @@ static CGFloat DKPromptTextHeight(UILabel *label, CGFloat width, CGFloat lineHei
 }
 
 - (void)dk_configureMaterial {
-    BOOL blur = self.materialKind == DKPromptMaterialBlur;
-    self.material.overrideUserInterfaceStyle = self.materialKind == DKPromptMaterialClear ? UIUserInterfaceStyleUnspecified : self.style;
-    self.material.layer.cornerRadius = blur ? 21.0 : 0.0;
+    BOOL clear = self.materialKind == DKPromptMaterialClear;
+    self.material.overrideUserInterfaceStyle = clear ? UIUserInterfaceStyleUnspecified : self.style;
+    // 伪液态没有 cornerConfiguration，圆角只能落在 layer 上；原生那边再补一次 cornerConfiguration。
+    self.material.layer.cornerRadius = 21.0;
     self.material.layer.cornerCurve = kCACornerCurveContinuous;
-    self.material.clipsToBounds = blur;
+    self.material.clipsToBounds = YES;
     if (@available(iOS 26.0, *)) {
         self.material.cornerConfiguration =
             [UICornerConfiguration configurationWithUniformRadius:[UICornerRadius fixedRadius:21.0]];
@@ -299,14 +300,18 @@ static CGFloat DKPromptTextHeight(UILabel *label, CGFloat width, CGFloat lineHei
 }
 
 - (UIVisualEffect *)dk_targetEffect {
-    if (self.materialKind != DKPromptMaterialBlur && DKGlassOSAvailable()) {
-        if (@available(iOS 26.0, *)) {
-            BOOL clear = self.materialKind == DKPromptMaterialClear;
-            UIGlassEffect *effect = [UIGlassEffect effectWithStyle:clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
-            effect.tintColor = clear ? DKGlassTintForStyle(self.style) : nil;
-            effect.interactive = YES;
-            return effect;
+    if (self.materialKind != DKPromptMaterialBlur) {
+        BOOL clear = self.materialKind == DKPromptMaterialClear;
+        if (DKGlassNativeAvailable()) {
+            if (@available(iOS 26.0, *)) {
+                UIGlassEffect *effect = [UIGlassEffect effectWithStyle:clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
+                effect.tintColor = clear ? DKGlassTintForStyle(self.style) : nil;
+                effect.interactive = YES;
+                return effect;
+            }
         }
+        // 伪液态：清透档给中性模糊，磨砂档给带淡染色的厚模糊。
+        return DKGlassMakeMaterial(clear, self.style, YES, clear ? DKGlassTintForStyle(self.style) : nil);
     }
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterial];
 }
@@ -531,7 +536,7 @@ static CGFloat DKPromptTextHeight(UILabel *label, CGFloat width, CGFloat lineHei
     if (style == UIUserInterfaceStyleUnspecified) style = window.traitCollection.userInterfaceStyle;
     if (style == UIUserInterfaceStyleUnspecified) style = UIUserInterfaceStyleLight;
     DKPromptMaterial kind = DKPromptMaterialBlur;
-    if (DKGlassOSAvailable() && DKPrefBool(DKKeyMediaSaveGlass)) {
+    if (DKPrefBool(DKKeyMediaSaveGlass)) {
         kind = DKPrefBool(DKKeyMediaSaveGlassClear) ? DKPromptMaterialClear : DKPromptMaterialRegular;
     }
     BOOL materialChanged = kind != self.materialKind || style != self.style;

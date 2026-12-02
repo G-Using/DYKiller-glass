@@ -11,11 +11,13 @@
 #import "DKGlassTabBarLegacy.h"
 
 #import "DKAdjustRange.h"
+#import "DKAudioVisualizer.h"
 #import "DKGlassCompat.h"
 #import "DKGlassGuard.h"
 #import "DKKeys.h"
 #import "DKPlusIcon.h"
 #import "DKTabBarAppearance.h"
+#import "DKTabBarCollapse.h"
 #import "DKTabBarIcons.h"
 #import "DKTabBarRemoval.h"
 #import "DKUtils.h"
@@ -35,7 +37,6 @@ static const CGFloat kDKLegacyCapsulePadH = 12.0;   // 胶囊左右内边距
 static const CGFloat kDKLegacyItemPadH = 9.0;       // 单项左右内边距
 static const CGFloat kDKLegacyCapsuleHeight = 56.0; // 默认胶囊高
 static const CGFloat kDKLegacyBottomInset = 6.0;    // 胶囊底边距底栏内容区底部
-static const CGFloat kDKLegacySideInset = 12.0;     // 整组距屏幕左右的最小留白
 static const CGFloat kDKLegacyPlusGap = 10.0;       // 胶囊与拍摄圆键的间隙
 static const CGFloat kDKLegacyIconSide = 24.0;
 static const CGFloat kDKLegacyIconTextSide = 22.0;
@@ -68,6 +69,7 @@ static __weak UIView *gLegacyHostBar = nil;      // 抖音底栏实例
 
 static UIUserInterfaceStyle gLegacyStyle = UIUserInterfaceStyleUnspecified;
 static BOOL gLegacyInkLight = NO;                // 页底偏亮 → 内容用黑
+static BOOL gLegacyCollapsed = NO;               // 动态收缩：胶囊蜷成一颗圆键
 
 // 拍摄圆键的点击入口：UIButton 要一个对象当 target，这里只负责转调。
 @interface DKLegacyTapProxy : NSObject
@@ -251,7 +253,8 @@ static NSString *DKLegacyBadgeText(UIView *button) {
     CGFloat height = CGRectGetHeight(bounds);
 
     BOOL hasIcon = self.iconView.image != nil;
-    BOOL hasText = self.titleLabel.text.length > 0;
+    // 收缩态文字被藏起来，必须按「没有文字」排版，否则图标会被顶到上半截。
+    BOOL hasText = self.titleLabel.text.length > 0 && !self.titleLabel.hidden;
     // 图标在上、文字在下，与抖音原生底栏一致；只有文字时按单行居中。
     CGFloat iconSide = self.selectedItem ? kDKLegacyIconSide : kDKLegacyIconTextSide;
     CGFloat textHeight = hasText ? ceil(self.titleLabel.font.lineHeight) : 0.0;
@@ -271,7 +274,9 @@ static NSString *DKLegacyBadgeText(UIView *button) {
         self.titleLabel.frame = CGRectMake(0.0, (height - textHeight) / 2.0, width, textHeight);
     }
 
-    self.badgeView.hidden = (self.badgeLabel.text.length == 0);
+    // 收缩态的红点由「收缩后不显示未读红点」决定；未勾选时仍叠在圆键右上角。
+    BOOL hideBadge = self.titleLabel.hidden && DKPrefBool(DKKeyGlassTabBarCollapseHideDot);
+    self.badgeView.hidden = (self.badgeLabel.text.length == 0) || hideBadge;
     if (!self.badgeView.hidden) {
         CGFloat textWidth = ceil([self.badgeLabel sizeThatFits:CGSizeMake(width, kDKLegacyBadgeHeight)].width);
         CGFloat badgeWidth = MAX(kDKLegacyBadgeHeight, textWidth + 8.0);
@@ -287,6 +292,11 @@ static NSString *DKLegacyBadgeText(UIView *button) {
 
 // 点击入口挂在 item 上，通过 tag 找回抖音按钮。target 转发由 DKLegacyTapProxy 处理。
 - (void)dkLegacyTap:(UIButton *)sender {
+    // 收缩态整颗圆键只做一件事：展开底栏。直接切页会让圆键看起来没反应。
+    if (gLegacyCollapsed) {
+        DKGlassTabBarLegacySetCollapsed(NO);
+        return;
+    }
     NSUInteger index = (NSUInteger)sender.tag;
     if (index >= gLegacyButtons.count) return;
     UIView *button = gLegacyButtons[index];
@@ -573,23 +583,23 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
     // 项目总宽：等宽（取最大自然宽），保证选中切换时胶囊不跳。
     CGFloat itemWidth = 0.0;
     for (DKLegacyItemView *item in gLegacyItemViews) itemWidth = MAX(itemWidth, item.naturalWidth);
-    CGFloat itemsWidth = itemWidth * count;
+    CGFloat naturalWidth = itemWidth * count + kDKLegacyCapsulePadH * 2.0;
 
-    CGFloat capsuleWidth = itemsWidth + kDKLegacyCapsulePadH * 2.0;
     CGFloat groupHeight = MAX(capsuleHeight, plusDiameter);
     // 拍摄键被移除时整组只剩胶囊：不能再留那段间隙，否则胶囊会被系统性地偏左。
     BOOL showPlus = DKLegacyPlusWanted();
     CGFloat plusSpan = showPlus ? (kDKLegacyPlusGap + plusDiameter) : 0.0;
-    CGFloat groupWidth = capsuleWidth + (count > 0 ? plusSpan : 0.0);
-    CGFloat maxWidth = hostWidth - kDKLegacySideInset * 2.0;
 
-    // 「胶囊长度」按比例缩，缩到放不下时按可用宽度反压。
-    capsuleWidth *= lengthScale;
-    if (groupWidth > maxWidth) {
-        CGFloat overflow = groupWidth - maxWidth;
-        capsuleWidth = MAX(capsuleWidth - overflow, itemWidth * count * 0.5);
-        groupWidth = capsuleWidth + plusSpan;
-    }
+    // 「底栏宽度」：50% 贴合内容的自然宽，100% 铺满整条底栏。
+    // 有拍摄圆键时先给它让出右侧那一份，胶囊铺到圆键左边为止；圆键移除后真正贴满两侧。
+    CGFloat fullWidth = MAX(hostWidth - plusSpan, naturalWidth);
+    CGFloat progress = MAX(0.0, MIN(1.0, (lengthScale - 0.5) * 2.0));
+    CGFloat expandedWidth = naturalWidth + (fullWidth - naturalWidth) * progress;
+
+    // 动态收缩：胶囊蜷成一颗正圆，只留选中项的图标，拍摄圆键一起退场。
+    BOOL collapsed = gLegacyCollapsed && count > 0;
+    CGFloat capsuleWidth = collapsed ? capsuleHeight : expandedWidth;
+    CGFloat groupWidth = capsuleWidth + (collapsed ? 0.0 : plusSpan);
 
     // 纵向：贴在安全区之上。宿主自身若已吃掉安全区，safeAreaInsets.bottom 为 0。
     CGFloat safeBottom = MAX(host.safeAreaInsets.bottom, 0.0);
@@ -597,6 +607,16 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
     if (groupBottom < groupHeight) groupBottom = hostHeight - kDKLegacyBottomInset;
 
     CGFloat groupX = (hostWidth - groupWidth) / 2.0;
+    if (collapsed) {
+        // 收缩态贴到档位指定的位置，留一点边距免得圆键压到屏幕边。
+        const CGFloat margin = 16.0;
+        DKTabBarCollapseSide side = DKTabBarCollapseCurrentSide();
+        if (side == DKTabBarCollapseSideLeft) {
+            groupX = margin;
+        } else if (side == DKTabBarCollapseSideRight) {
+            groupX = hostWidth - groupWidth - margin;
+        }
+    }
     CGFloat groupY = groupBottom - groupHeight;
 
     // 容器只覆盖这颗胶囊加圆键这么大——铺满整条底栏会吞掉视频的双击与上滑手势。
@@ -608,20 +628,27 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
     gLegacyCapsule.frame = CGRectMake(0.0, capsuleY, capsuleWidth, capsuleHeight);
     DKGlassApply(gLegacyCapsule, DKLegacyUsesClear(), DKLegacyGlassStyle(), NO, nil, capsuleHeight / 2.0, YES);
 
-    // 项目行在胶囊内左右撑满，垂直居中。
-    CGRect rowFrame = CGRectInset(gLegacyCapsule.bounds, kDKLegacyCapsulePadH, 0.0);
+    // 项目行在胶囊内左右撑满，垂直居中。收缩态没有内边距，单个图标居中占满圆。
+    CGRect rowFrame = collapsed ? gLegacyCapsule.bounds
+                                : CGRectInset(gLegacyCapsule.bounds, kDKLegacyCapsulePadH, 0.0);
     if (!CGRectEqualToRect(gLegacyItemsRow.frame, rowFrame)) gLegacyItemsRow.frame = rowFrame;
 
     CGFloat slot = count > 0 ? CGRectGetWidth(rowFrame) / count : 0.0;
     for (NSUInteger i = 0; i < gLegacyItemViews.count; i++) {
-        UIView *item = gLegacyItemViews[i];
-        CGRect frame = CGRectMake(slot * i, 0.0, slot, CGRectGetHeight(rowFrame));
+        DKLegacyItemView *item = (DKLegacyItemView *)gLegacyItemViews[i];
+        // 收缩态只保留选中项那颗图标，文字全部退场。
+        BOOL visible = !collapsed || item.selectedItem;
+        if (item.hidden == visible) item.hidden = !visible;
+        if (item.titleLabel.hidden != collapsed) item.titleLabel.hidden = collapsed;
+
+        CGRect frame = collapsed ? rowFrame : CGRectMake(slot * i, 0.0, slot, CGRectGetHeight(rowFrame));
         if (!CGRectEqualToRect(item.frame, frame)) item.frame = frame;
         [item setNeedsLayout];
     }
 
-    // 拍摄圆键：与胶囊同底、右侧齐平。被移除时彻底不参与布局，也不吃触摸。
-    if (showPlus) {
+    // 拍摄圆键：与胶囊同底、右侧齐平。被移除或收缩时彻底不参与布局，也不吃触摸。
+    BOOL showPlusNow = showPlus && !collapsed;
+    if (showPlusNow) {
         CGFloat plusX = capsuleWidth + kDKLegacyPlusGap;
         CGFloat plusY = groupHeight - plusDiameter;
         gLegacyPlusKey.frame = CGRectMake(plusX, plusY, plusDiameter, plusDiameter);
@@ -633,8 +660,29 @@ static void DKLegacyLayout(UIView *host, NSUInteger count) {
         gLegacyPlusAccent.frame = iconFrame;
         gLegacyPlusHit.frame = gLegacyPlusKey.bounds;
     }
-    if (gLegacyPlusKey.hidden == showPlus) gLegacyPlusKey.hidden = !showPlus;
-    gLegacyPlusHit.userInteractionEnabled = showPlus;
+    if (gLegacyPlusKey.hidden == showPlusNow) gLegacyPlusKey.hidden = !showPlusNow;
+    gLegacyPlusHit.userInteractionEnabled = showPlusNow;
+}
+
+#pragma mark - 动态收缩
+
+BOOL DKGlassTabBarLegacyCollapsed(void) {
+    return gLegacyCollapsed;
+}
+
+void DKGlassTabBarLegacySetCollapsed(BOOL collapsed) {
+    if (gLegacyCollapsed == collapsed) return;
+    gLegacyCollapsed = collapsed;
+    UIView *host = gLegacyHostBar;
+    if (!host || gLegacyItemViews.count == 0) return;
+    NSUInteger count = gLegacyItemViews.count;
+    // 只在几何上做形变动画：item 的 hidden 是离散值，跟着一起变正好。
+    [UIView animateWithDuration:0.28 delay:0.0 usingSpringWithDamping:0.86 initialSpringVelocity:0.0
+                        options:UIViewAnimationOptionBeginFromCurrentState
+                              | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ DKLegacyLayout(host, count); }
+                     completion:nil];
+    DKLegacySyncPlusIcon();
 }
 
 #pragma mark - 拍摄圆键点击
@@ -716,6 +764,7 @@ void DKGlassTabBarLegacyTeardown(void) {
     gLegacyKinds = nil;
     gLegacyTitles = nil;
     gLegacySignature = nil;
+    gLegacyCollapsed = NO;
 }
 
 void DKGlassTabBarLegacyRefresh(void) {
@@ -740,6 +789,11 @@ void DKGlassTabBarLegacyUpdate(UIView *douyinBar) {
 
     UITabBarController *controller = DKLegacyController(douyinBar);
     if (!controller) return;
+
+    // 上下滑判定挂在控制器根视图上：自绘底栏没有原生 platter，收缩位置与形变全由自己算。
+    if (DKTabBarCollapseCurrentSide() != DKTabBarCollapseSideOff) {
+        DKTabBarCollapseAttach(controller.view);
+    }
 
     UIUserInterfaceStyle style = DKLegacyResolvedStyle(douyinBar);
     if (style != gLegacyStyle) {
@@ -767,6 +821,8 @@ void DKGlassTabBarLegacyUpdate(UIView *douyinBar) {
     DKLegacyLayout(douyinBar, gLegacyItemViews.count);
     DKLegacySyncPlusIcon();
     DKLegacySetNativeVisible(douyinBar, buttons, NO);
+    // 放在最后：音频可视化要按刚算完的胶囊与圆键几何环绕。
+    DKAudioVisualizerLayout(douyinBar);
 }
 
 NSString *DKGlassTabBarLegacyStatus(void) {

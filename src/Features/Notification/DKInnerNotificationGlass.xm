@@ -45,11 +45,11 @@ static UIUserInterfaceStyle gGlassStyle = UIUserInterfaceStyleUnspecified;
 #pragma mark - 开关与材质
 
 static BOOL DKNotiEnabled(void) {
-    return DKGlassOSAvailable() && DKPrefBool(DKKeyInnerNotiGlass);
+    return DKPrefBool(DKKeyInnerNotiGlass);
 }
 
 static BOOL DKNotiUsesClear(void) {
-    return DKGlassOSAvailable() && DKPrefBool(DKKeyInnerNotiGlassClear);
+    return DKPrefBool(DKKeyInnerNotiGlassClear);
 }
 
 // 未设置时默认 100%（胶囊圆角）。
@@ -80,13 +80,18 @@ static UIColor *DKNotiTint(BOOL clear, UIUserInterfaceStyle style) {
     return clear ? DKGlassTintForStyle(style) : nil;
 }
 
-static UIGlassEffect *DKNotiMakeEffect(BOOL clear, UIUserInterfaceStyle style)
-    API_AVAILABLE(ios(26.0)) {
-    UIGlassEffect *effect = [UIGlassEffect effectWithStyle:
-        clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
-    effect.tintColor = DKNotiTint(clear, style);
-    effect.interactive = YES;
-    return effect;
+// 原生走 UIGlassEffect；低系统走伪液态材质，两条路都返回可直接赋给 effect 的对象。
+static UIVisualEffect *DKNotiMakeEffect(BOOL clear, UIUserInterfaceStyle style) {
+    if (DKGlassNativeAvailable()) {
+        if (1) {
+            UIGlassEffect *effect = [UIGlassEffect effectWithStyle:
+                clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
+            effect.tintColor = DKNotiTint(clear, style);
+            effect.interactive = YES;
+            return effect;
+        }
+    }
+    return DKGlassMakeMaterial(clear, style, YES, DKNotiTint(clear, style));
 }
 
 static void DKNotiRunAnimation(BOOL animated, void (^changes)(void)) {
@@ -104,26 +109,29 @@ static void DKNotiRunAnimation(BOOL animated, void (^changes)(void)) {
                      completion:nil];
 }
 
-static void DKNotiInstallEffect(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style)
-    API_AVAILABLE(ios(26.0)) {
+static void DKNotiInstallEffect(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style) {
     glass.effect = DKNotiMakeEffect(clear, style);
     objc_setAssociatedObject(glass, &kGlassClearKey, @(clear), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(glass, &kGlassStyleKey, @(style), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static BOOL DKNotiGlassNeedsUpdate(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style)
-    API_AVAILABLE(ios(26.0)) {
+static BOOL DKNotiGlassNeedsUpdate(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style) {
     if (glass.overrideUserInterfaceStyle != DKNotiOverrideStyle(clear, style)) return YES;
-    UIGlassEffect *current = [glass.effect isKindOfClass:UIGlassEffect.class]
-        ? (UIGlassEffect *)glass.effect : nil;
-    if (!current) return glass.effect != nil;
+    if (!glass.effect) return NO;
     NSNumber *installedClear = objc_getAssociatedObject(glass, &kGlassClearKey);
     NSNumber *installedStyle = objc_getAssociatedObject(glass, &kGlassStyleKey);
     if (!installedClear || installedClear.boolValue != clear) return YES;
     if (!installedStyle || installedStyle.integerValue != style) return YES;
-    if (!current.interactive) return YES;
-    UIColor *want = DKNotiTint(clear, style);
-    return !((current.tintColor == want) || [current.tintColor isEqual:want]);
+    if (!DKGlassNativeAvailable()) return NO;
+    if (1) {
+        UIGlassEffect *current = [glass.effect isKindOfClass:UIGlassEffect.class]
+            ? (UIGlassEffect *)glass.effect : nil;
+        if (!current) return YES;
+        if (!current.interactive) return YES;
+        UIColor *want = DKNotiTint(clear, style);
+        return !((current.tintColor == want) || [current.tintColor isEqual:want]);
+    }
+    return NO;
 }
 
 static UIView *DKNotiSlot(AWEInnerNotificationContainerView *container);
@@ -712,7 +720,7 @@ static void DKNotiRefreshVisible(void) {
         DKNotiRestoreAll();
         return;
     }
-    if (@available(iOS 26.0, *)) {
+    if (1) {
         for (AWEInnerNotificationContainerView *container in gContainers.allObjects) {
             DKNotiSyncContainer(container);
         }
@@ -730,12 +738,12 @@ static void DKNotiRefreshVisible(void) {
 
 - (void)renderModel:(id)model context:(id)context {
     %orig;
-    if (@available(iOS 26.0, *)) DKNotiSyncContainer(self);
+    if (1) DKNotiSyncContainer(self);
 }
 
 - (void)layoutSubviews {
     %orig;
-    if (@available(iOS 26.0, *)) DKNotiSyncContainer(self);
+    if (1) DKNotiSyncContainer(self);
 }
 
 - (void)viewDidDisappear:(BOOL)animated reason:(long long)reason {
@@ -750,7 +758,7 @@ static void DKNotiRefreshVisible(void) {
 
 - (void)updateViewWithRequest:(id)request notificationContent:(id)content viewModel:(id)viewModel {
     %orig;
-    if (@available(iOS 26.0, *)) {
+    if (1) {
         DKNotiSyncCommon(self);
         AWEInnerNotificationContainerView *container = DKNotiContainerOf(self);
         if (container) DKNotiSyncContainer(container);
@@ -759,7 +767,7 @@ static void DKNotiRefreshVisible(void) {
 
 - (void)layoutSubviews {
     %orig;
-    if (@available(iOS 26.0, *)) DKNotiSyncCommon(self);
+    if (1) DKNotiSyncCommon(self);
 }
 
 %end
@@ -813,7 +821,7 @@ static void DKNotiRefreshVisible(void) {
     DKSettingsRegister(DKKeyInnerNotiGlass, ^AWESettingItemModel *{
         AWESettingItemModel *item = DKMakeGlassChoice(DKKeyInnerNotiGlass, DKKeyInnerNotiGlassClear, @"消息通知液态玻璃", ^{
             void (^refresh)(void) = ^{
-                if (@available(iOS 26.0, *)) {
+                if (1) {
                     UIUserInterfaceStyle style = gGlassStyle;
                     if (style == UIUserInterfaceStyleUnspecified) {
                         style = UIScreen.mainScreen.traitCollection.userInterfaceStyle;
@@ -836,13 +844,12 @@ static void DKNotiRefreshVisible(void) {
             @"左侧为抖音默认圆角，右侧为胶囊圆角",
             kDKNotiCornerDefault,
             ^(__unused NSInteger percent) {
-                if (@available(iOS 26.0, *)) DKNotiRefreshVisible();
+                if (1) DKNotiRefreshVisible();
             }
         );
         return DKSettingsWithInfo(item, @"应用内通知玻璃横幅的圆角大小：0% 为抖音默认圆角，100% 为胶囊形。");
     });
 
-    if (DKGlassOSAvailable()) {
-        %init(DKInnerNotificationGlassHooks);
-    }
+    // 伪液态下材质由 DKGlassMakeMaterial 出，低系统也必须装 hook。
+    %init(DKInnerNotificationGlassHooks);
 }

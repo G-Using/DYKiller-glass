@@ -83,7 +83,7 @@ static CGRect gPlusFrame = CGRectNull;
 #pragma mark - 开关
 
 static DKVizMode DKVizCurrentMode(void) {
-    if (!DKGlassOSAvailable()) return DKVizModeOff;
+    // 自绘底栏同样有胶囊与圆键，可视化按它们的实际几何画，不再要求原生 UIGlassEffect。
     NSInteger position = DKPrefInteger(DKKeyAudioVizPosition);
     if (position < DKVizModeOff || position > DKVizModePlusRing) return DKVizModeOff;
     return (DKVizMode)position;
@@ -367,10 +367,6 @@ static void DKVizSetVisible(BOOL visible) {
 #pragma mark - 挂载
 
 void DKAudioVisualizerLayout(UIView *douyinBar) {
-    if (!DKGlassOSAvailable()) {
-        if (gHost) DKVizTeardown();
-        return;
-    }
     DKVizMode mode = DKVizCurrentMode();
     UIView *platter = DKGlassPlatterCurrent();
     UIView *plusKey = DKGlassPlusKeyCurrent();

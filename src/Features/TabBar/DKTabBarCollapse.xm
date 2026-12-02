@@ -16,8 +16,14 @@ static const CGFloat kDKCollapseDistance = 48.0;
 static const CGFloat kDKExpandDistance = 12.0;
 static const CGFloat kDKFlickProjection = 0.1;
 
+// 自绘底栏也支持收缩（胶囊蜷成圆键），所以这里只按设备形态门禁，不再要求 iOS 26。
+// 原生 platter 的几何 hook 仍然只在原生玻璃下安装——低系统没有那个类。
 static BOOL DKCollapseSupported(void) {
-    return DKGlassOSAvailable() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+}
+
+static BOOL DKCollapseNativePlatter(void) {
+    return DKGlassOSAvailable() && DKCollapseSupported();
 }
 
 DKTabBarCollapseSide DKTabBarCollapseCurrentSide(void) {
@@ -159,7 +165,7 @@ void DKTabBarCollapseDetach(void) {
             @"收缩后圆键以外的位置不拦截点击，拍摄键一起隐藏。需开启「悬浮玻璃底栏」，仅 iPhone 可用。");
     });
 
-    if (DKCollapseSupported()) {
+    if (DKCollapseNativePlatter()) {
         %init(DKTabBarCollapseHooks);
     }
 }

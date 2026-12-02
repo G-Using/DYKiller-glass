@@ -25,6 +25,10 @@ void DKGlassTabBarLegacyTeardown(void);
 /// 设置变化后立刻重排（不必等抖音下一次布局）。
 void DKGlassTabBarLegacyRefresh(void);
 
+/// 动态收缩：YES 时胶囊蜷成一颗圆键，只显示当前项图标；点击圆键由 dkLegacyTap 展开。
+void DKGlassTabBarLegacySetCollapsed(BOOL collapsed);
+BOOL DKGlassTabBarLegacyCollapsed(void);
+
 /// 自绘胶囊视图，供音频可视化取轮廓；未建立时为 nil。
 UIView *DKGlassTabBarLegacyCapsule(void);
 

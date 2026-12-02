@@ -98,11 +98,11 @@ typedef NS_ENUM(NSInteger, DKShareCloseMode) {
 #pragma mark - 开关与材质
 
 static BOOL DKShareEnabled(void) {
-    return DKGlassOSAvailable() && DKPrefBool(DKKeySharePanelGlass);
+    return DKPrefBool(DKKeySharePanelGlass);
 }
 
 static BOOL DKShareUsesClear(void) {
-    return DKGlassOSAvailable() && DKPrefBool(DKKeySharePanelGlassClear);
+    return DKPrefBool(DKKeySharePanelGlassClear);
 }
 
 static BOOL DKShareColorOpaque(UIColor *color) {
@@ -152,21 +152,26 @@ static UIColor *DKShareTint(BOOL clear, UIUserInterfaceStyle style) {
     return clear ? DKGlassTintForStyle(style) : nil;
 }
 
-static UIColor *DKShareEffectTint(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style)
-    API_AVAILABLE(ios(26.0)) {
+static UIColor *DKShareEffectTint(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style) {
     UIColor *fixed = objc_getAssociatedObject(glass, &kGlassFixedTintKey);
     if (fixed) return fixed;
     return DKShareTint(clear, style);
 }
 
-static UIGlassEffect *DKShareMakeEffect(UIVisualEffectView *glass, BOOL clear,
-                                        UIUserInterfaceStyle style)
-    API_AVAILABLE(ios(26.0)) {
-    UIGlassEffect *effect = [UIGlassEffect effectWithStyle:
-        clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
-    effect.tintColor = DKShareEffectTint(glass, clear, style);
-    effect.interactive = YES;
-    return effect;
+// 原生走 UIGlassEffect；低系统走伪液态材质（清透 = 中性模糊，磨砂 = 带淡染色的厚模糊）。
+// 两条路都返回可直接赋给 UIVisualEffectView.effect 的对象，调用方不必分叉。
+static UIVisualEffect *DKShareMakeEffect(UIVisualEffectView *glass, BOOL clear,
+                                         UIUserInterfaceStyle style) {
+    if (DKGlassNativeAvailable()) {
+        if (1) {
+            UIGlassEffect *effect = [UIGlassEffect effectWithStyle:
+                clear ? UIGlassEffectStyleClear : UIGlassEffectStyleRegular];
+            effect.tintColor = DKShareEffectTint(glass, clear, style);
+            effect.interactive = YES;
+            return effect;
+        }
+    }
+    return DKGlassMakeMaterial(clear, style, YES, DKShareEffectTint(glass, clear, style));
 }
 
 static void DKShareRunAnimation(UIViewController *controller, BOOL animated, void (^changes)(void)) {
@@ -192,29 +197,34 @@ static void DKShareRunAnimation(UIViewController *controller, BOOL animated, voi
                      completion:nil];
 }
 
-static void DKShareInstallEffect(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style)
-    API_AVAILABLE(ios(26.0)) {
+static void DKShareInstallEffect(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style) {
     glass.effect = DKShareMakeEffect(glass, clear, style);
     objc_setAssociatedObject(glass, &kGlassClearKey, @(clear), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(glass, &kGlassStyleKey, @(style), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static BOOL DKShareGlassNeedsUpdate(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style)
-    API_AVAILABLE(ios(26.0)) {
+// 换档判据：原生材质没有可读的 tint 对比时退回「装好时的 clear/style 签名」，
+// 这样伪液态（UICustomBlurEffect / UIBlurEffect）也能正确识别需要重建。
+static BOOL DKShareGlassNeedsUpdate(UIVisualEffectView *glass, BOOL clear, UIUserInterfaceStyle style) {
     if (glass.overrideUserInterfaceStyle != DKShareOverrideStyle(clear, style)) return YES;
-    UIGlassEffect *current = [glass.effect isKindOfClass:UIGlassEffect.class]
-        ? (UIGlassEffect *)glass.effect : nil;
-    if (!current) return glass.effect != nil;
+    if (!glass.effect) return NO;
     NSNumber *installedClear = objc_getAssociatedObject(glass, &kGlassClearKey);
     NSNumber *installedStyle = objc_getAssociatedObject(glass, &kGlassStyleKey);
     if (!installedClear || installedClear.boolValue != clear) return YES;
     if (!installedStyle || installedStyle.integerValue != style) return YES;
-    if (!current.interactive) return YES;
-    UIColor *want = DKShareEffectTint(glass, clear, style);
-    return !((current.tintColor == want) || [current.tintColor isEqual:want]);
+    if (!DKGlassNativeAvailable()) return NO;
+    if (1) {
+        UIGlassEffect *current = [glass.effect isKindOfClass:UIGlassEffect.class]
+            ? (UIGlassEffect *)glass.effect : nil;
+        if (!current) return YES;
+        if (!current.interactive) return YES;
+        UIColor *want = DKShareEffectTint(glass, clear, style);
+        return !((current.tintColor == want) || [current.tintColor isEqual:want]);
+    }
+    return NO;
 }
 
-static void DKShareApplyStyle(UIUserInterfaceStyle style, BOOL animated) API_AVAILABLE(ios(26.0)) {
+static void DKShareApplyStyle(UIUserInterfaceStyle style, BOOL animated) {
     if (style == UIUserInterfaceStyleUnspecified) return;
     gGlassStyle = style;
     BOOL clear = DKShareUsesClear();
@@ -237,7 +247,7 @@ static void DKShareApplyStyle(UIUserInterfaceStyle style, BOOL animated) API_AVA
     });
 }
 
-static void DKShareObserveStyle(UIView *host) API_AVAILABLE(ios(26.0)) {
+static void DKShareObserveStyle(UIView *host) {
     UIWindowScene *scene = host.window.windowScene;
     if (!scene || scene == gObservedScene) return;
     gObservedScene = scene;
@@ -247,7 +257,7 @@ static void DKShareObserveStyle(UIView *host) API_AVAILABLE(ios(26.0)) {
     }];
 }
 
-static UIVisualEffectView *DKShareMakeShell(void) API_AVAILABLE(ios(26.0)) {
+static UIVisualEffectView *DKShareMakeShell(void) {
     DKGlassFlexView *glass = [[DKGlassFlexView alloc] initWithEffect:nil];
     glass.userInteractionEnabled = NO;
     glass.alpha = 1.0;
@@ -280,8 +290,7 @@ static void DKSharePlaceGlass(UIVisualEffectView *glass, CGRect frame, UIView *h
     }
 }
 
-static void DKShareMaterialize(UIVisualEffectView *glass, UIViewController *controller)
-    API_AVAILABLE(ios(26.0)) {
+static void DKShareMaterialize(UIVisualEffectView *glass, UIViewController *controller) {
     if (!glass || !DKShareRectUsable(glass.bounds) || glass.effect
         || [objc_getAssociatedObject(glass, &kGlassMaterializingKey) boolValue]) {
         return;
@@ -312,7 +321,7 @@ static void DKShareMaterialize(UIVisualEffectView *glass, UIViewController *cont
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (!DKShareEnabled()) return;
-    if (@available(iOS 26.0, *)) DKShareMaterialize(self, nil);
+    DKShareMaterialize(self, nil);
 }
 
 @end
@@ -1307,7 +1316,7 @@ BOOL DKShareSendButtonDidLayout(UIView *button) {
         && ![controller isKindOfClass:%c(AWESharePanelViewController)]) return NO;
     if (!DKShareRectUsable(button.bounds)) return NO;
     BOOL fresh = objc_getAssociatedObject(button, &kButtonGlassKey) == nil;
-    if (@available(iOS 26.0, *)) DKShareApplySendButton(button, controller);
+    if (1) DKShareApplySendButton(button, controller);
     return fresh;
 }
 
@@ -1324,7 +1333,7 @@ BOOL DKShareCommentSelectionChanged(id section, UIView *overlay) {
     UIViewController *sheet = DKShareCommentSheetForView(overlay);
     if (!sheet) return NO;
 
-    if (@available(iOS 26.0, *)) DKShareCommentSync(sheet);
+    if (1) DKShareCommentSync(sheet);
     return YES;
 }
 
@@ -1411,7 +1420,7 @@ static void DKShareRefreshVisible(void) {
     }
     for (AWESharePanelFunctionCell *cell in gCells.allObjects) {
         if (!enabled) continue;
-        if (@available(iOS 26.0, *)) DKShareApplyCell(cell);
+        if (1) DKShareApplyCell(cell);
     }
 }
 
@@ -1423,12 +1432,12 @@ static void DKShareRefreshVisible(void) {
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
-    if (@available(iOS 26.0, *)) DKShareSync(self);
+    if (1) DKShareSync(self);
 }
 
 - (void)viewDidLayoutSubviews {
     %orig;
-    if (@available(iOS 26.0, *)) DKShareSync(self);
+    if (1) DKShareSync(self);
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
@@ -1448,7 +1457,7 @@ static void DKShareRefreshVisible(void) {
         parent = parent.parentViewController;
     }
     if ([parent isKindOfClass:%c(AWESharePanelContainerViewController)]
-        && @available(iOS 26.0, *)) {
+        && 1) {
         DKShareSync((AWESharePanelContainerViewController *)parent);
     }
 }
@@ -1460,7 +1469,7 @@ static void DKShareRefreshVisible(void) {
         parent = parent.parentViewController;
     }
     if ([parent isKindOfClass:%c(AWESharePanelContainerViewController)]
-        && @available(iOS 26.0, *)) {
+        && 1) {
         DKShareSync((AWESharePanelContainerViewController *)parent);
     }
 }
@@ -1481,20 +1490,20 @@ static void DKShareRefreshVisible(void) {
             || objc_getAssociatedObject(self.imageView, &kCellImageStateKey)) DKShareRestoreCell(self);
         return;
     }
-    if (@available(iOS 26.0, *)) DKShareApplyCell(self);
+    if (1) DKShareApplyCell(self);
 }
 
 - (void)updateWithViewModel:(id)viewModel bigFontAdapter:(id)adapter {
     %orig;
     if (!DKShareEnabled()) return;
-    if (@available(iOS 26.0, *)) DKShareApplyCell(self);
+    if (1) DKShareApplyCell(self);
 }
 
 - (void)updateImageViewWithViewModel:(id)viewModel {
     if (DKShareEnabled()) DKShareTrackCircleImage(self.imageView);
     %orig;
     if (!DKShareEnabled()) return;
-    if (@available(iOS 26.0, *)) DKShareApplyCell(self);
+    if (1) DKShareApplyCell(self);
 }
 
 - (void)prepareForReuse {
@@ -1536,7 +1545,7 @@ static void DKShareRefreshVisible(void) {
         if (objc_getAssociatedObject(self, &kToolbarGlassKey)) DKShareRestoreToolbar(self);
         return;
     }
-    if (@available(iOS 26.0, *)) {
+    if (1) {
         DKShareApplyToolbar(self, DKShareControllerForView(self));
     }
 }
@@ -1560,13 +1569,13 @@ static void DKShareRefreshVisible(void) {
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     if (!DKShareIsCommentSheet(self)) return;
-    if (@available(iOS 26.0, *)) DKShareCommentSync(self);
+    if (1) DKShareCommentSync(self);
 }
 
 - (void)viewDidLayoutSubviews {
     %orig;
     if (!DKShareIsCommentSheet(self)) return;
-    if (@available(iOS 26.0, *)) DKShareCommentSync(self);
+    if (1) DKShareCommentSync(self);
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
@@ -1586,7 +1595,7 @@ static void DKShareRefreshVisible(void) {
         return;
     }
     // 面板外壳为 Swift 类，基类布局回调不保证触发，以行布局驱动整面板与选人白垫重扫。
-    if (@available(iOS 26.0, *)) {
+    if (1) {
         UIViewController *sheet = DKShareCommentSheetForView(self);
         if (sheet) DKShareCommentSync(sheet);
     }
@@ -1613,7 +1622,7 @@ static void DKShareRefreshVisible(void) {
 - (void)layoutSubviews {
     %orig;
     if (!objc_getAssociatedObject(self, &kOverlayTakenKey) || !DKShareEnabled()) return;
-    if (@available(iOS 26.0, *)) {
+    if (1) {
         UIViewController *sheet = DKShareCommentSheetForView(self);
         if (sheet) DKShareCommentSync(sheet);
         else DKShareApplySendButtons(self, DKShareControllerForView(self));
@@ -1655,7 +1664,7 @@ static void DKShareRefreshVisible(void) {
     DKSettingsRegister(DKKeySharePanelGlass, ^AWESettingItemModel *{
         AWESettingItemModel *item = DKMakeGlassChoice(DKKeySharePanelGlass, DKKeySharePanelGlassClear, @"分享面板液态玻璃", ^{
             void (^refresh)(void) = ^{
-                if (@available(iOS 26.0, *)) {
+                if (1) {
                     UIUserInterfaceStyle style = gGlassStyle;
                     if (style == UIUserInterfaceStyleUnspecified) {
                         style = UIScreen.mainScreen.traitCollection.userInterfaceStyle;
@@ -1671,7 +1680,6 @@ static void DKShareRefreshVisible(void) {
             @"分享面板、分享评论面板与分享成功提示的材质：关闭时保持抖音原生样式；模糊玻璃使用系统 Regular；清透玻璃显示更多背后视频细节。");
     });
 
-    if (DKGlassOSAvailable()) {
-        %init(DKSharePanelGlassHooks);
-    }
+    // 伪液态下材质由 DKGlassMakeMaterial 出，hook 必须装，否则开了开关也没有接管入口。
+    %init(DKSharePanelGlassHooks);
 }
