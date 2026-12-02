@@ -1,6 +1,7 @@
 // DKSettingsLayout.m — 设置页布局与联动关系表；图标名取自抖音 IconSvgBundle。
 
 #import "DKSettingsLayout.h"
+#import "DKGlassGuard.h"
 #import "DKKeys.h"
 #import "DKPlaybackCatalog.h"
 
@@ -355,7 +356,9 @@ static NSArray<DKSettingsSection *> *DKBuildMain(void) {
         ]),
     ]);
 
-    DKSettingsPage *glass = [[DKSettingsPage alloc] initWithTitle:@"液态玻璃 (iOS26+)"
+    // 标题里的版本号只在原生玻璃下成立；低系统走伪液态，页面本身必须能进，不能带「仅 iOS26」的暗示。
+    NSString *glassTitle = DKGlassOSAvailable() ? @"液态玻璃 (iOS26+)" : @"液态玻璃";
+    DKSettingsPage *glass = [[DKSettingsPage alloc] initWithTitle:glassTitle
                                                              icon:@"ic_rectangleonrectangleup_outlined_20"
                                                        identifier:DKKeySettingsPageGlass
                                                          sections:@[
