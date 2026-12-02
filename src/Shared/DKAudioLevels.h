@@ -1,0 +1,40 @@
+// DKAudioLevels.h — 主线程音频电平分析：实时样本转 0…1 分段电平（逐帧零分配）。
+
+#ifndef DKAudioLevels_h
+#define DKAudioLevels_h
+
+#import <Foundation/Foundation.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 分段数（32 段，覆盖 60 Hz–12 kHz）。可视化条数由 DKAudioLevelsResample 插值决定，与它无关。
+uint32_t DKAudioLevelsBandCount(void);
+
+/// 拉一次实时样本 → 加窗 → DFT → 分段 → 自适应增益 → 响应曲线，写入 bands[0…BandCount)。
+/// bands[0] 是最低频。没有可用音频时把 bands 清零并返回 NO。只在主线程调用。
+BOOL DKAudioLevelsSampleBands(float *bands, double deltaSeconds);
+
+/// 把 BandCount 段插值成 count 个值。u[k] ∈ [0,1] 给出第 k 个输出取哪一段，
+/// 由调用方按自己的几何在布局时算好（0 = 最低频）。
+void DKAudioLevelsResample(const float *bands, const float *u, float *out, uint32_t count);
+
+/// 3 抽空间平滑（0.25 / 0.5 / 0.25），让整条包络读起来是曲线而不是噪声。原地更新。
+void DKAudioLevelsSpatialSmooth(float *values, uint32_t count);
+
+/// 一阶跟随：上升用 attackTau、下降用 decayTau（秒）。levels 原地更新。
+void DKAudioLevelsSmooth(float *levels, const float *targets, uint32_t count,
+                         double deltaSeconds, double attackTau, double decayTau);
+
+/// 复位自适应增益。功能重新开启时调用。
+void DKAudioLevelsReset(void);
+
+/// 分段映射、静音、1 kHz 定位与跟随收敛的合成自检。
+NSDictionary *DKAudioLevelsSyntheticValidation(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* DKAudioLevels_h */
